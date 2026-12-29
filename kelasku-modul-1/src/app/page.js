@@ -2,118 +2,123 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, isFirebaseConfigured } from "@/lib/firebase";
-import AuthForm from "@/modules/modul-kelas-siswa/components/AuthForm";
-import ModulKelasSiswa from "@/modules/modul-kelas-siswa/components/ModulKelasSiswa";
 import {
   ambilProfilGuru,
   logoutGuru,
 } from "@/modules/modul-kelas-siswa/services/kelasSiswaService";
+import { ambilDaftarMapel, DAFTAR_MAPEL_BAWAAN } from "@/lib/mapelService";
+import { simpanCacheLogoLokal } from "@/lib/logoHelper";
+import LogoSekolah from "@/components/LogoSekolah";
+import AuthForm from "@/modules/modul-kelas-siswa/components/AuthForm";
+import ModulKelasSiswa from "@/modules/modul-kelas-siswa/components/ModulKelasSiswa";
 import ModulPresensi from "@/modules/modul-presensi/components/ModulPresensi";
 import ModulAkademik from "@/modules/modul-akademik/components/ModulAkademik";
 import ModulKurikulum from "@/modules/modul-kurikulum/components/ModulKurikulum";
+import ModulWalikelas from "@/modules/modul-walikelas/components/ModulWalikelas";
+import ModulLaporan from "@/modules/modul-laporan/components/ModulLaporan";
+import ModulSistem from "@/modules/modul-sistem/components/ModulSistem";
 
-const DAFTAR_MENU = [
-  {
-    id: "kelas",
-    nomor: "1",
-    label: "Kelas & Siswa",
-    sublabel: "Tahun ajaran, kelas & data siswa",
-    ikon: (
-      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-      </svg>
-    ),
-  },
-  {
-    id: "presensi",
-    nomor: "2",
-    label: "Presensi",
-    sublabel: "Absensi 1-tap & rekap kehadiran",
-    ikon: (
-      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-      </svg>
-    ),
-  },
-  {
-    id: "akademik",
-    nomor: "3",
-    label: "Akademik",
-    sublabel: "Buku nilai, jurnal & tugas/PR",
-    ikon: (
-      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-      </svg>
-    ),
-  },
-  {
-    id: "kurikulum",
-    nomor: "4",
-    label: "Kurikulum & TP",
-    sublabel: "Bank TP, remedial, progres & materi",
-    ikon: (
-      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-      </svg>
-    ),
-  },
+const MENU_NAV = [
+  { id: "kelas", label: "Kelas & Siswa", sub: "Modul 1" },
+  { id: "presensi", label: "Presensi & Absensi", sub: "Modul 2" },
+  { id: "akademik", label: "Akademik & Nilai", sub: "Modul 3" },
+  { id: "kurikulum", label: "Kurikulum & TP", sub: "Modul 4" },
+  { id: "walikelas", label: "Wali Kelas & BK", sub: "Modul 5" },
+  { id: "laporan", label: "Laporan & Cetak", sub: "Modul 6" },
+  { id: "sistem", label: "Sistem & Backup", sub: "Modul 7" },
 ];
 
 export default function HomePage() {
   const [user, setUser] = useState(null);
-  const [memuat, setMemuat] = useState(true);
+  const [cekAuth, setCekAuth] = useState(true);
   const [profil, setProfil] = useState({
-    namaGuru: "",
+    namaGuru: "Guru",
     namaSekolah: "MI Salafiyah Wareng",
+    logoUrl: "",
   });
-  const [tabAktif, setTabAktif] = useState("kelas");
-  const [editProfil, setEditProfil] = useState(false);
-  const [sidebarTerbuka, setSidebarTerbuka] = useState(false);
+  const [daftarMapel, setDaftarMapel] = useState(DAFTAR_MAPEL_BAWAAN);
+  const [modulAktif, setModulAktif] = useState("kelas");
+  const [drawerBuka, setDrawerBuka] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+  const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    // Registrasi Service Worker PWA
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    // Dark Mode dari localStorage
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("kelasku_dark_mode") === "1";
+      setDarkMode(saved);
+      document.documentElement.classList.toggle("dark", saved);
+
+      setOnline(navigator.onLine);
+      const onUp = () => setOnline(true);
+      const onDown = () => setOnline(false);
+      window.addEventListener("online", onUp);
+      window.addEventListener("offline", onDown);
+      return () => {
+        window.removeEventListener("online", onUp);
+        window.removeEventListener("offline", onDown);
+      };
+    }
+  }, []);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
-      setMemuat(false);
+      setCekAuth(false);
       return;
     }
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      if (u) {
         try {
-          const p = await ambilProfilGuru(currentUser.uid);
+          const [p, m] = await Promise.all([
+            ambilProfilGuru(u.uid),
+            ambilDaftarMapel(u.uid),
+          ]);
           setProfil(p);
+          setDaftarMapel(m);
+          simpanCacheLogoLokal({
+            logoUrl: p.logoUrl || "",
+            namaSekolah: p.namaSekolah || "MI Salafiyah Wareng",
+          });
         } catch {
-          // biarkan profil bawaan sementara
+          // biarkan nilai default
         }
       }
-      setMemuat(false);
+      setCekAuth(false);
     });
-    return () => unsubscribe();
+    return () => unsub();
   }, []);
+
+  function toggleDarkMode() {
+    const baru = !darkMode;
+    setDarkMode(baru);
+    document.documentElement.classList.toggle("dark", baru);
+    localStorage.setItem("kelasku_dark_mode", baru ? "1" : "0");
+  }
 
   if (!isFirebaseConfigured) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-        <div className="max-w-md w-full bg-white p-6 rounded-2xl border border-amber-200 shadow-sm space-y-3">
-          <h1 className="text-lg font-bold text-amber-800">
-            Konfigurasi Firebase Belum Diisi
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+        <div className="max-w-md bg-white p-6 rounded-2xl border border-amber-200 shadow-sm space-y-2 text-center">
+          <h1 className="font-bold text-lg text-amber-800">
+            Konfigurasi Firebase Belum Terpasang
           </h1>
-          <p className="text-sm text-slate-600">
-            Aplikasi <strong>KelasKu</strong> sudah berhasil tayang, tetapi 6
-            kunci <strong>Environment Variables</strong> Firebase belum
-            dimasukkan di pengaturan Vercel.
-          </p>
-          <p className="text-xs text-slate-500">
-            Buka Vercel → Settings → Environment Variables → masukkan 6 kunci
-            NEXT_PUBLIC_FIREBASE_* → lalu klik Redeploy.
+          <p className="text-xs text-slate-600">
+            Pastikan 6 Environment Variables Firebase sudah diatur di dashboard Vercel.
           </p>
         </div>
       </div>
     );
   }
 
-  if (memuat) {
+  if (cekAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-500">
+      <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">
         Memuat KelasKu...
       </div>
     );
@@ -123,200 +128,160 @@ export default function HomePage() {
     return <AuthForm />;
   }
 
-  const menuAktifObj =
-    DAFTAR_MENU.find((m) => m.id === tabAktif) || DAFTAR_MENU[0];
-
-  function pilihMenu(id) {
-    setTabAktif(id);
-    if (id !== "kelas") setEditProfil(false);
-    setSidebarTerbuka(false);
-  }
-
-  function bukaProfilDariSidebar() {
-    setTabAktif("kelas");
-    setEditProfil((prev) => (tabAktif === "kelas" ? !prev : true));
-    setSidebarTerbuka(false);
-  }
+  const infoMenu = MENU_NAV.find((m) => m.id === modulAktif) || MENU_NAV[0];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      {/* Lapisan Gelap Belakang Sidebar (Khusus Layar HP saat Menu Dibuka) */}
-      {sidebarTerbuka && (
+    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+      {/* OVERLAY HP */}
+      {drawerBuka && (
         <div
-          onClick={() => setSidebarTerbuka(false)}
-          className="fixed inset-0 z-30 bg-slate-900/40 md:hidden"
-          aria-hidden="true"
+          className="fixed inset-0 bg-slate-900/50 z-30 md:hidden"
+          onClick={() => setDrawerBuka(false)}
         />
       )}
 
-      {/* ==================== BILAH NAVIGASI SAMPING KIRI (SIDEBAR) ==================== */}
+      {/* SIDEBAR KIRI */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col transform transition-transform duration-200 ease-in-out md:sticky md:top-0 md:h-screen md:translate-x-0 ${
-          sidebarTerbuka ? "translate-x-0 shadow-xl" : "-translate-x-full"
+        className={`fixed md:sticky top-0 left-0 z-40 h-screen w-64 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 ${
+          drawerBuka ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        {/* Header Hijau Sidebar */}
-        <div className="bg-emerald-700 text-white p-4 flex items-start justify-between gap-2">
+        <div className="p-4 border-b border-slate-100 flex items-center gap-3">
+          <LogoSekolah
+            logoUrl={profil.logoUrl}
+            namaSekolah={profil.namaSekolah}
+            size="md"
+          />
           <div className="min-w-0">
-            <h1 className="font-bold text-lg leading-tight tracking-tight">
+            <h1 className="font-extrabold text-emerald-700 text-base leading-tight">
               KelasKu
             </h1>
-            <p className="text-xs text-emerald-100 truncate mt-0.5">
-              {profil.namaGuru || "Guru"}
-            </p>
-            <p className="text-[11px] text-emerald-200 truncate">
-              {profil.namaSekolah}
+            <p className="text-[11px] text-slate-500 truncate">
+              {profil.namaSekolah || "MI Salafiyah Wareng"}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setSidebarTerbuka(false)}
-            className="md:hidden text-emerald-100 hover:text-white p-1 rounded-lg"
-            aria-label="Tutup menu"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
         </div>
 
-        {/* Daftar Menu Navigasi Vertikal */}
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
-          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Menu Utama
-          </div>
-          {DAFTAR_MENU.map((item) => {
-            const aktif = tabAktif === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => pilihMenu(item.id)}
-                className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-left transition ${
-                  aktif
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent"
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          {MENU_NAV.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setModulAktif(item.id);
+                setDrawerBuka(false);
+              }}
+              className={`w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between ${
+                modulAktif === item.id
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span className="text-sm font-semibold">{item.label}</span>
+              <span
+                className={`text-[10px] ${
+                  modulAktif === item.id ? "text-emerald-100" : "text-slate-400"
                 }`}
               >
-                <span
-                  className={`mt-0.5 ${
-                    aktif ? "text-emerald-700" : "text-slate-400"
-                  }`}
-                >
-                  {item.ikon}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold leading-snug">
-                    {item.nomor}. {item.label}
-                  </div>
-                  <div
-                    className={`text-[11px] leading-tight mt-0.5 ${
-                      aktif ? "text-emerald-700/80" : "text-slate-400"
-                    }`}
-                  >
-                    {item.sublabel}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+                {item.sub}
+              </span>
+            </button>
+          ))}
         </nav>
 
-        {/* Bagian Bawah Sidebar: Profil & Keluar */}
-        <div className="p-3 border-t border-slate-200 bg-slate-50/70 space-y-1.5">
+        <div className="p-3 border-t border-slate-100 space-y-2">
+          <div className="flex items-center justify-between px-2 text-[11px]">
+            <span className="text-slate-500 truncate">{profil.namaGuru}</span>
+            <span
+              className={`px-2 py-0.5 rounded-full font-semibold ${
+                online
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-800"
+              }`}
+            >
+              {online ? "Online" : "Offline"}
+            </span>
+          </div>
           <button
-            type="button"
-            onClick={bukaProfilDariSidebar}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-200/70 transition"
-          >
-            <svg className="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
-            Ubah Profil Guru & Sekolah
-          </button>
-          <button
-            type="button"
             onClick={logoutGuru}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-red-700 hover:bg-red-50 transition"
+            className="w-full py-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"
           >
-            <svg className="w-4 h-4 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
             Keluar Akun
           </button>
         </div>
       </aside>
 
-      {/* ==================== AREA KONTEN KANAN ==================== */}
+      {/* KONTEN UTAMA */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Bilah Atas Ringkas (Khusus HP untuk Tombol Buka Menu Kiri) */}
-        <header className="sticky top-0 z-20 bg-emerald-700 text-white px-4 py-3 flex items-center justify-between gap-3 shadow-sm md:hidden">
+        <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
-              type="button"
-              onClick={() => setSidebarTerbuka(true)}
-              className="p-1.5 -ml-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-800 border border-emerald-500"
-              aria-label="Buka bilah navigasi"
+              onClick={() => setDrawerBuka(true)}
+              className="md:hidden px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-bold"
+              aria-label="Buka menu"
             >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
+              ☰
             </button>
             <div className="min-w-0">
-              <div className="font-bold text-sm leading-tight truncate">
-                {menuAktifObj.nomor}. {menuAktifObj.label}
-              </div>
-              <div className="text-[11px] text-emerald-100 truncate">
-                KelasKu • {profil.namaSekolah}
-              </div>
+              <h2 className="font-bold text-slate-800 text-sm sm:text-base truncate">
+                {infoMenu.label}
+              </h2>
+              <p className="text-[11px] text-slate-500 truncate">
+                {profil.namaSekolah || "MI Salafiyah Wareng"} • {infoMenu.sub}
+              </p>
             </div>
           </div>
           <button
-            type="button"
-            onClick={bukaProfilDariSidebar}
-            className="text-xs bg-emerald-600 hover:bg-emerald-800 px-2.5 py-1.5 rounded-lg border border-emerald-500 shrink-0"
+            onClick={toggleDarkMode}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 bg-slate-50 shrink-0"
           >
-            Profil
+            {darkMode ? "Terang" : "Gelap"}
           </button>
         </header>
 
-        {/* Isi Modul Aktif */}
-        <div className="flex-1">
-          {tabAktif === "kelas" && (
+        <main className="p-4 sm:p-5 max-w-5xl w-full mx-auto flex-1">
+          {modulAktif === "kelas" && (
             <ModulKelasSiswa
               user={user}
-              hideHeader={true}
-              editProfilEksternal={editProfil}
-              onTutupEditProfil={() => setEditProfil(false)}
-              onProfilBerubah={(p) => setProfil(p)}
-              onBukaPresensi={() => pilihMenu("presensi")}
-              onBukaAkademik={() => pilihMenu("akademik")}
+              profilAwal={profil}
+              onProfilBerubah={setProfil}
+              daftarMapel={daftarMapel}
+              onMapelBerubah={setDaftarMapel}
             />
           )}
-
-          {tabAktif === "presensi" && (
-            <ModulPresensi
-              user={user}
-              onBukaKelasSiswa={() => pilihMenu("kelas")}
-            />
-          )}
-
-          {tabAktif === "akademik" && (
+          {modulAktif === "presensi" && <ModulPresensi user={user} />}
+          {modulAktif === "akademik" && (
             <ModulAkademik
               user={user}
-              onBukaKelasSiswa={() => pilihMenu("kelas")}
-              onBukaKurikulum={() => pilihMenu("kurikulum")}
+              daftarMapel={daftarMapel}
+              onMapelBerubah={setDaftarMapel}
             />
           )}
-
-          {tabAktif === "kurikulum" && (
+          {modulAktif === "kurikulum" && (
             <ModulKurikulum
               user={user}
-              onBukaKelasSiswa={() => pilihMenu("kelas")}
-              onBukaAkademik={() => pilihMenu("akademik")}
+              daftarMapel={daftarMapel}
+              onMapelBerubah={setDaftarMapel}
             />
           )}
-        </div>
+          {modulAktif === "walikelas" && (
+            <ModulWalikelas user={user} daftarMapel={daftarMapel} />
+          )}
+          {modulAktif === "laporan" && (
+            <ModulLaporan
+              user={user}
+              profil={profil}
+              daftarMapel={daftarMapel}
+            />
+          )}
+          {modulAktif === "sistem" && (
+            <ModulSistem
+              user={user}
+              darkMode={darkMode}
+              onToggleDarkMode={toggleDarkMode}
+              daftarMapel={daftarMapel}
+            />
+          )}
+        </main>
       </div>
     </div>
   );

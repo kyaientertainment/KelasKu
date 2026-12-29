@@ -11,6 +11,7 @@ import {
   getDocs,
   addDoc,
   updateDoc,
+  deleteDoc,
   query,
   where,
   serverTimestamp,
@@ -19,7 +20,6 @@ import {
 import * as XLSX from "xlsx";
 import { auth, db } from "@/lib/firebase";
 
-// Menyamakan format nama untuk pengecekan ganda (abaikan huruf besar/kecil & spasi berlebih)
 export function normalisasiNama(nama) {
   return String(nama || "")
     .trim()
@@ -27,7 +27,6 @@ export function normalisasiNama(nama) {
     .replace(/\s+/g, " ");
 }
 
-// Mengubah username menjadi format email internal untuk Firebase Auth
 function formatUsernameToEmail(username) {
   const bersih = username.trim().toLowerCase();
   if (!/^[a-z0-9._]{3,20}$/.test(bersih)) {
@@ -49,6 +48,7 @@ export async function daftarGuru({ username, password, namaGuru, namaSekolah }) 
     username: username.trim().toLowerCase(),
     namaGuru: namaGuru.trim() || "Guru KelasKu",
     namaSekolah: namaSekolah.trim() || "MI Salafiyah Wareng",
+    logoUrl: "",
     createdAt: serverTimestamp(),
   });
   return cred.user;
@@ -68,18 +68,22 @@ export async function ambilProfilGuru(uid) {
   const snap = await getDoc(doc(db, "users", uid));
   return snap.exists()
     ? snap.data()
-    : { namaGuru: "Guru", namaSekolah: "MI Salafiyah Wareng" };
+    : { namaGuru: "Guru", namaSekolah: "MI Salafiyah Wareng", logoUrl: "" };
 }
 
-export async function simpanProfilGuru(uid, { namaGuru, namaSekolah }) {
-  await setDoc(
-    doc(db, "users", uid),
-    { namaGuru: namaGuru.trim(), namaSekolah: namaSekolah.trim() },
-    { merge: true }
-  );
+export async function simpanProfilGuru(uid, { namaGuru, namaSekolah, logoUrl }) {
+  const payload = {
+    namaGuru: namaGuru.trim(),
+    namaSekolah: namaSekolah.trim(),
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof logoUrl === "string") {
+    payload.logoUrl = logoUrl.trim();
+  }
+  await setDoc(doc(db, "users", uid), payload, { merge: true });
 }
 
-// 2. TAHUN AJARAN
+// 2. TAHUN AJARAN (Tambah, Edit, Arsip, Hapus)
 export async function ambilTahunAjaran(uid) {
   const snap = await getDocs(collection(db, "users", uid, "tahunAjaran"));
   return snap.docs
@@ -96,11 +100,24 @@ export async function tambahTahunAjaran(uid, nama) {
   return ref.id;
 }
 
+export async function editTahunAjaran(uid, taId, namaBaru) {
+  const bersih = String(namaBaru || "").trim();
+  if (!bersih) throw new Error("Nama tahun ajaran tidak boleh kosong.");
+  await updateDoc(doc(db, "users", uid, "tahunAjaran", taId), {
+    nama: bersih,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function ubahStatusArsipTA(uid, taId, diarsipkan) {
   await updateDoc(doc(db, "users", uid, "tahunAjaran", taId), { diarsipkan });
 }
 
-// 3. MULTI-KELAS
+export async function hapusTahunAjaran(uid, taId) {
+  await deleteDoc(doc(db, "users", uid, "tahunAjaran", taId));
+}
+
+// 3. MULTI-KELAS (Tambah, Edit, Hapus)
 export async function ambilKelas(uid, tahunAjaranId) {
   const q = query(
     collection(db, "users", uid, "kelas"),
@@ -121,7 +138,20 @@ export async function tambahKelas(uid, { nama, tahunAjaranId }) {
   return ref.id;
 }
 
-// 4. DATA SISWA RINGKAS (Arsip / soft-delete agar aman untuk Modul 2 & 3)
+export async function editKelas(uid, kelasId, namaBaru) {
+  const bersih = String(namaBaru || "").trim();
+  if (!bersih) throw new Error("Nama kelas tidak boleh kosong.");
+  await updateDoc(doc(db, "users", uid, "kelas", kelasId), {
+    nama: bersih,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function hapusKelas(uid, kelasId) {
+  await deleteDoc(doc(db, "users", uid, "kelas", kelasId));
+}
+
+// 4. DATA SISWA (Tambah, Edit, Arsip, Pulihkan, Hapus Permanen)
 export async function ambilSemuaSiswaKelas(uid, kelasId) {
   const q = query(
     collection(db, "users", uid, "siswa"),
@@ -140,6 +170,7 @@ export async function ambilSiswa(uid, kelasId) {
 
 export async function tambahSiswa(uid, { nama, kelasId }) {
   const namaBersih = nama.trim().replace(/\s+/g, " ");
+  if (!namaBersih) throw new Error("Nama siswa tidak boleh kosong.");
   await addDoc(collection(db, "users", uid, "siswa"), {
     nama: namaBersih,
     kelasId,
@@ -148,11 +179,27 @@ export async function tambahSiswa(uid, { nama, kelasId }) {
   });
 }
 
+export async function editSiswa(uid, siswaId, namaBaru) {
+  const namaBersih = String(namaBaru || "").trim().replace(/\s+/g, " ");
+  if (!namaBersih) throw new Error("Nama siswa tidak boleh kosong.");
+  await updateDoc(doc(db, "users", uid, "siswa", siswaId), {
+    nama: namaBersih,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function arsipkanSiswa(uid, siswaId) {
   await updateDoc(doc(db, "users", uid, "siswa", siswaId), { diarsipkan: true });
 }
 
-// Mencari siswa aktif yang memiliki nama kembar di satu kelas
+export async function pulihkanSiswa(uid, siswaId) {
+  await updateDoc(doc(db, "users", uid, "siswa", siswaId), { diarsipkan: false });
+}
+
+export async function hapusSiswaPermanen(uid, siswaId) {
+  await deleteDoc(doc(db, "users", uid, "siswa", siswaId));
+}
+
 export function cariSiswaGanda(daftarSiswaAktif) {
   const terlihat = new Set();
   const duplikat = [];
@@ -168,7 +215,6 @@ export function cariSiswaGanda(daftarSiswaAktif) {
   return duplikat;
 }
 
-// Mengarsipkan salinan ganda (menyisakan 1 nama per siswa, aman bagi riwayat lama)
 export async function rapikanSiswaGanda(uid, daftarSiswaAktif) {
   const duplikat = cariSiswaGanda(daftarSiswaAktif);
   if (duplikat.length === 0) return 0;
@@ -184,7 +230,7 @@ export async function rapikanSiswaGanda(uid, daftarSiswaAktif) {
   return duplikat.length;
 }
 
-// 5. IMPORT & EXPORT EXCEL (SheetJS) — DENGAN PENCEGAH NAMA GANDA
+// 5. IMPORT & EXPORT EXCEL (SheetJS)
 export async function importSiswaDariExcel(
   uid,
   kelasId,
@@ -218,7 +264,6 @@ export async function importSiswaDariExcel(
     );
   }
 
-  // Ambil daftar nama aktif di kelas ini untuk dicocokkan (cegah duplikat dengan DB)
   const siswaAda =
     daftarSiswaAktifSaatIni !== null
       ? daftarSiswaAktifSaatIni
@@ -240,7 +285,6 @@ export async function importSiswaDariExcel(
     }
   });
 
-  // Simpan hanya nama baru secara bertahap (aman jika > 450 siswa)
   const ukuranChunk = 400;
   for (let i = 0; i < namaBaru.length; i += ukuranChunk) {
     const batch = writeBatch(db);
