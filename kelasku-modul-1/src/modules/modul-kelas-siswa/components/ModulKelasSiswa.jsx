@@ -256,7 +256,7 @@ export default function ModulKelasSiswa({
         </header>
       )}
 
-      <main className="max-w-2xl mx-auto p-4 space-y-5">
+      <main className="max-w-3xl mx-auto p-4 space-y-5">
         {pesan && (
           <div
             className={`p-3 rounded-lg text-sm border flex justify-between gap-2 ${

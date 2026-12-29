@@ -15,8 +15,9 @@ import {
 import TabBukuNilai from "./TabBukuNilai";
 import TabJurnalMengajar from "./TabJurnalMengajar";
 import TabPelacakTugas from "./TabPelacakTugas";
+import { ambilTpKelas } from "@/modules/modul-kurikulum/services/kurikulumService";
 
-export default function ModulAkademik({ user, onBukaKelasSiswa }) {
+export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum }) {
   const [daftarTA, setDaftarTA] = useState([]);
   const [taAktif, setTaAktif] = useState("");
   const [daftarKelas, setDaftarKelas] = useState([]);
@@ -34,6 +35,7 @@ export default function ModulAkademik({ user, onBukaKelasSiswa }) {
   const [semuaAsesmen, setSemuaAsesmen] = useState([]);
   const [semuaJurnal, setSemuaJurnal] = useState([]);
   const [semuaTugas, setSemuaTugas] = useState([]);
+  const [semuaTp, setSemuaTp] = useState([]);
   const [memuat, setMemuat] = useState(true);
 
   const [subTab, setSubTab] = useState("nilai"); // "nilai" | "jurnal" | "tugas"
@@ -80,23 +82,26 @@ export default function ModulAkademik({ user, onBukaKelasSiswa }) {
       setSemuaAsesmen([]);
       setSemuaJurnal([]);
       setSemuaTugas([]);
+      setSemuaTp([]);
       return;
     }
     async function muatData() {
       setMemuat(true);
       try {
-        const [siswa, pengaturan, asesmen, jurnal, tugas] = await Promise.all([
+        const [siswa, pengaturan, asesmen, jurnal, tugas, tpList] = await Promise.all([
           ambilSemuaSiswaKelas(user.uid, kelasAktif.id),
           ambilPengaturanNilaiKelas(user.uid, kelasAktif.id),
           ambilAsesmenKelas(user.uid, kelasAktif.id),
           ambilJurnalKelas(user.uid, kelasAktif.id),
           ambilTugasKelas(user.uid, kelasAktif.id),
+          ambilTpKelas(user.uid, kelasAktif.id).catch(() => []),
         ]);
         setSemuaSiswa(siswa);
         setPengaturanList(pengaturan);
         setSemuaAsesmen(asesmen);
         setSemuaJurnal(jurnal);
         setSemuaTugas(tugas);
+        setSemuaTp(tpList);
       } catch (err) {
         setPesan({ tipe: "error", teks: `Gagal memuat data akademik: ${err.message}` });
       } finally {
@@ -132,7 +137,7 @@ export default function ModulAkademik({ user, onBukaKelasSiswa }) {
   }
 
   return (
-    <main className="max-w-2xl mx-auto p-4 space-y-4 pb-20">
+    <main className="max-w-3xl mx-auto p-4 space-y-4 pb-20">
       {pesan && (
         <div
           className={`p-3 rounded-xl text-sm border flex justify-between gap-2 ${
@@ -328,6 +333,8 @@ export default function ModulAkademik({ user, onBukaKelasSiswa }) {
                 setSemuaAsesmen={setSemuaAsesmen}
                 pengaturanList={pengaturanList}
                 setPengaturanList={setPengaturanList}
+                daftarTp={semuaTp}
+                onBukaKurikulum={onBukaKurikulum}
                 onPesan={setPesan}
                 onBukaKelasSiswa={onBukaKelasSiswa}
               />

@@ -31,6 +31,8 @@ export default function TabBukuNilai({
   setSemuaAsesmen,
   pengaturanList,
   setPengaturanList,
+  daftarTp = [],
+  onBukaKurikulum,
   onPesan,
   onBukaKelasSiswa,
 }) {
@@ -73,6 +75,17 @@ export default function TabBukuNilai({
   const [judulBaru, setJudulBaru] = useState("");
   const [tanggalBaru, setTanggalBaru] = useState(getTanggalHariIni());
   const [tpBaru, setTpBaru] = useState("");
+  const [tpIdTerpilih, setTpIdTerpilih] = useState("");
+
+  const tpMapelIni = useMemo(
+    () =>
+      daftarTp.filter(
+        (t) =>
+          (t.mapel || "").toLowerCase() === mapelAktif.toLowerCase() &&
+          Number(t.semester) === Number(semester)
+      ),
+    [daftarTp, mapelAktif, semester]
+  );
 
   const [asesmenIdAktif, setAsesmenIdAktif] = useState("");
   const [draftSkor, setDraftSkor] = useState({});
@@ -166,6 +179,7 @@ export default function TabBukuNilai({
       setAsesmenIdAktif(hasil.payload.id);
       setJudulBaru("");
       setTpBaru("");
+      setTpIdTerpilih("");
       setTampilFormBaru(false);
       onPesan({
         tipe: hasil.offline ? "info" : "sukses",
@@ -379,13 +393,54 @@ export default function TabBukuNilai({
                 onChange={(e) => setJudulBaru(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-900"
               />
-              <input
-                type="text"
-                placeholder="Tujuan Pembelajaran / TP (opsional, terhubung di Modul 4)"
-                value={tpBaru}
-                onChange={(e) => setTpBaru(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-900"
-              />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-medium text-slate-700">
+                    Tujuan Pembelajaran (TP)
+                  </label>
+                  {onBukaKurikulum && (
+                    <button
+                      type="button"
+                      onClick={onBukaKurikulum}
+                      className="text-[11px] text-emerald-700 font-semibold hover:underline"
+                    >
+                      Kelola Bank TP →
+                    </button>
+                  )}
+                </div>
+                {tpMapelIni.length > 0 && (
+                  <select
+                    value={tpIdTerpilih}
+                    onChange={(e) => {
+                      const idDipilih = e.target.value;
+                      setTpIdTerpilih(idDipilih);
+                      const found = tpMapelIni.find((t) => t.id === idDipilih);
+                      if (found) {
+                        setTpBaru(`${found.kode} — ${found.deskripsi}`);
+                      }
+                    }}
+                    className="w-full px-2.5 py-2 border border-emerald-300 rounded-lg text-xs bg-white text-slate-900"
+                  >
+                    <option value="">-- Pilih dari Bank TP ({tpMapelIni.length} tersedia) --</option>
+                    {tpMapelIni.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.kode}: {t.deskripsi.slice(0, 70)}
+                        {t.deskripsi.length > 70 ? "..." : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="text"
+                  placeholder="Atau ketik catatan TP secara manual (opsional)"
+                  value={tpBaru}
+                  onChange={(e) => {
+                    setTpBaru(e.target.value);
+                    setTpIdTerpilih("");
+                  }}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-900"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={menyimpanNilai}
