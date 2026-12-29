@@ -34,23 +34,20 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
   const [semuaPresensi, setSemuaPresensi] = useState([]);
   const [memuat, setMemuat] = useState(true);
 
-  const [subTab, setSubTab] = useState("input"); // "input" | "rekap"
+  const [subTab, setSubTab] = useState("input");
   const [tanggal, setTanggal] = useState(getTanggalHariIni());
 
-  // State catatan presensi aktif pada tanggal yang dipilih
   const [draftCatatan, setDraftCatatan] = useState({});
   const [sudahTersimpan, setSudahTersimpan] = useState(false);
   const [menyimpan, setMenyimpan] = useState(false);
-  const [pesan, setPesan] = useState(null); // { tipe: "sukses" | "info" | "error", teks }
+  const [pesan, setPesan] = useState(null);
 
-  // State filter Rekap
-  const [modeRekap, setModeRekap] = useState("bulan"); // "bulan" | "semester"
+  const [modeRekap, setModeRekap] = useState("bulan");
   const [bulanRekap, setBulanRekap] = useState(getBulanDariTanggal(getTanggalHariIni()));
   const [semesterRekap, setSemesterRekap] = useState(
     getSemesterDariTanggal(getTanggalHariIni())
   );
 
-  // 1. Muat Tahun Ajaran
   useEffect(() => {
     async function muatAwal() {
       setMemuat(true);
@@ -68,7 +65,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     muatAwal();
   }, [user.uid]);
 
-  // 2. Muat Daftar Kelas saat Tahun Ajaran berubah
   useEffect(() => {
     if (!taAktif) {
       setDaftarKelas([]);
@@ -83,7 +79,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     muatKelas();
   }, [user.uid, taAktif]);
 
-  // 3. Muat seluruh siswa & riwayat presensi saat Kelas berubah
   useEffect(() => {
     if (!kelasAktif) {
       setSemuaSiswa([]);
@@ -113,14 +108,12 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     [semuaSiswa]
   );
 
-  // 4. Siapkan draft presensi saat tanggal, siswa, atau riwayat berubah
   useEffect(() => {
     const dokTanggal = semuaPresensi.find((d) => d.tanggal === tanggal);
     const draft = {};
 
     if (dokTanggal) {
       setSudahTersimpan(true);
-      // Tampilkan siswa aktif (bawaan H jika baru ditambahkan belakangan)
       siswaAktif.forEach((s) => {
         const saved = dokTanggal.catatanSiswa?.[s.id];
         draft[s.id] = {
@@ -129,7 +122,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
           keterangan: saved?.keterangan || "",
         };
       });
-      // Sertakan juga siswa arsip jika memang pernah tercatat di tanggal tersebut
       Object.entries(dokTanggal.catatanSiswa || {}).forEach(([sid, val]) => {
         if (!draft[sid]) {
           draft[sid] = {
@@ -142,7 +134,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
       });
     } else {
       setSudahTersimpan(false);
-      // Bawaan seluruh siswa aktif = Hadir (1-Tap Absensi)
       siswaAktif.forEach((s) => {
         draft[s.id] = {
           nama: s.nama,
@@ -155,7 +146,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     setDraftCatatan(draft);
   }, [tanggal, siswaAktif, semuaPresensi]);
 
-  // Hitung ringkasan langsung dari layar Input
   const ringkasanInput = useMemo(() => {
     const hitung = { H: 0, S: 0, I: 0, A: 0 };
     Object.values(draftCatatan).forEach((item) => {
@@ -164,14 +154,12 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     return hitung;
   }, [draftCatatan]);
 
-  // Peringatan dini Alpa bulan berjalan (untuk ditampilkan di samping nama siswa)
   const bulanTanggalAktif = getBulanDariTanggal(tanggal);
   const alpaBulanIni = useMemo(
     () => hitungAlpaBulanMap(semuaPresensi, bulanTanggalAktif),
     [semuaPresensi, bulanTanggalAktif]
   );
 
-  // Riwayat tanggal tersimpan pada bulan aktif
   const tanggalTersimpanBulanIni = useMemo(
     () =>
       semuaPresensi
@@ -181,7 +169,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     [semuaPresensi, bulanTanggalAktif]
   );
 
-  // Dokumen terfilter untuk tab Rekap
   const dokRekapTerfilter = useMemo(() => {
     if (modeRekap === "bulan") {
       return semuaPresensi.filter(
@@ -248,7 +235,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     setPesan(null);
 
     try {
-      // Bersihkan properti internal sebelum disimpan ke 1 dokumen Firestore
       const catatanBersih = {};
       Object.entries(draftCatatan).forEach(([sid, val]) => {
         catatanBersih[sid] = {
@@ -265,7 +251,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
         catatanSiswa: catatanBersih,
       });
 
-      // Perbarui state lokal langsung agar Rekap & Riwayat ikut berubah tanpa baca ulang DB
       setSemuaPresensi((prev) => {
         const sisa = prev.filter((d) => d.tanggal !== tanggal);
         return [hasil.payload, ...sisa].sort((a, b) =>
@@ -307,7 +292,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
 
   return (
     <main className="max-w-2xl mx-auto p-4 space-y-4 pb-20">
-      {/* Notifikasi Pesan */}
       {pesan && (
         <div
           className={`p-3 rounded-xl text-sm border flex justify-between gap-2 ${
@@ -325,7 +309,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
         </div>
       )}
 
-      {/* Pemilih Tahun Ajaran & Kelas */}
       <section className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-800">Presensi & Kehadiran</h2>
@@ -378,7 +361,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
         )}
       </section>
 
-      {/* Sub-Menu: Input Harian vs Rekap Otomatis */}
       {kelasAktif && (
         <div className="grid grid-cols-2 gap-2 bg-slate-200/70 p-1 rounded-xl">
           <button
@@ -404,7 +386,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
         </div>
       )}
 
-      {/* ==================== TAB 1: ABSENSI HARIAN 1-TAP ==================== */}
       {kelasAktif && subTab === "input" && (
         <section className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -449,7 +430,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </button>
           </div>
 
-          {/* Ringkasan Cepat H/S/I/A */}
           <div className="grid grid-cols-4 gap-2 text-center">
             <div className="bg-emerald-50 border border-emerald-100 rounded-lg py-2">
               <div className="text-lg font-bold text-emerald-700">
@@ -477,7 +457,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </div>
           </div>
 
-          {/* Daftar Siswa */}
           {memuat ? (
             <p className="py-6 text-center text-sm text-slate-400">
               Memuat daftar siswa...
@@ -538,7 +517,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
                           )}
                         </button>
 
-                        {/* Tombol 1-Tap H / S / I / A */}
                         <div className="flex gap-1 shrink-0">
                           {URUTAN_STATUS.map((st) => {
                             const aktif = siswa.status === st;
@@ -560,7 +538,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
                         </div>
                       </div>
 
-                      {/* Kolom catatan ketidakhadiran otomatis muncul jika S / I / A */}
                       {siswa.status !== "H" && (
                         <input
                           type="text"
@@ -598,7 +575,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </>
           )}
 
-          {/* Riwayat Tanggal Tersimpan Bulan Ini */}
           {tanggalTersimpanBulanIni.length > 0 && (
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <p className="text-xs font-medium text-slate-600">
@@ -625,10 +601,8 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
         </section>
       )}
 
-      {/* ==================== TAB 2: REKAP & EARLY WARNING ==================== */}
       {kelasAktif && subTab === "rekap" && (
         <section className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-4">
-          {/* Pilihan Periode Bulanan / Semester */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
               <button
@@ -672,7 +646,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             )}
           </div>
 
-          {/* Kartu Statistik Ringkas */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
               <div className="text-lg font-bold text-slate-800">
@@ -700,7 +673,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </div>
           </div>
 
-          {/* Keterangan Peringatan Dini */}
           {(hasilRekap.jumlahMerah > 0 || hasilRekap.jumlahKuning > 0) && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 space-y-1">
               <div className="font-semibold">
@@ -714,7 +686,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </div>
           )}
 
-          {/* Tabel Rekap */}
           {hasilRekap.jumlahHari === 0 ? (
             <p className="py-6 text-center text-sm text-slate-400">
               Belum ada data presensi tercatat pada{" "}
@@ -789,7 +760,6 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </div>
           )}
 
-          {/* Rincian Catatan Ketidakhadiran Terbaru */}
           {dokRekapTerfilter.length > 0 && (
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <h3 className="text-xs font-semibold text-slate-700">

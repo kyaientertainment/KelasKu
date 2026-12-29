@@ -9,6 +9,7 @@ import {
   logoutGuru,
 } from "@/modules/modul-kelas-siswa/services/kelasSiswaService";
 import ModulPresensi from "@/modules/modul-presensi/components/ModulPresensi";
+import ModulAkademik from "@/modules/modul-akademik/components/ModulAkademik";
 
 export default function HomePage() {
   const [user, setUser] = useState(null);
@@ -17,7 +18,7 @@ export default function HomePage() {
     namaGuru: "",
     namaSekolah: "MI Salafiyah Wareng",
   });
-  const [tabAktif, setTabAktif] = useState("kelas"); // "kelas" | "presensi"
+  const [tabAktif, setTabAktif] = useState("kelas"); // "kelas" | "presensi" | "akademik"
   const [editProfil, setEditProfil] = useState(false);
 
   useEffect(() => {
@@ -77,67 +78,79 @@ export default function HomePage() {
     <div className="min-h-screen bg-slate-50 pb-12">
       {/* Header & Navigasi Sticky Bersama (Anti Tumpang Tindih) */}
       <div className="sticky top-0 z-20 shadow-sm">
-      {/* Header Utama */}
-      <header className="bg-emerald-700 text-white p-4">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div>
-            <h1 className="font-bold text-lg leading-tight">KelasKu</h1>
-            <p className="text-xs text-emerald-100">
-              {profil.namaGuru || "Guru"} • {profil.namaSekolah}
-            </p>
+        <header className="bg-emerald-700 text-white p-4">
+          <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+            <div>
+              <h1 className="font-bold text-lg leading-tight">KelasKu</h1>
+              <p className="text-xs text-emerald-100">
+                {profil.namaGuru || "Guru"} • {profil.namaSekolah}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  setTabAktif("kelas");
+                  setEditProfil((prev) => (tabAktif === "kelas" ? !prev : true));
+                }}
+                className="text-xs bg-emerald-600 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500"
+              >
+                Profil
+              </button>
+              <button
+                onClick={logoutGuru}
+                className="text-xs bg-emerald-800 hover:bg-emerald-900 px-3 py-1.5 rounded-lg"
+              >
+                Keluar
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2">
+        </header>
+
+        {/* Navigasi Antar Modul (Mobile-First) */}
+        <nav className="bg-white border-b border-slate-200">
+          <div className="max-w-2xl mx-auto flex px-1">
+            <button
+              onClick={() => setTabAktif("kelas")}
+              className={`flex-1 py-3 text-xs sm:text-sm font-semibold border-b-2 transition ${
+                tabAktif === "kelas"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              1. Kelas & Siswa
+            </button>
             <button
               onClick={() => {
-                setTabAktif("kelas");
-                setEditProfil((prev) => (tabAktif === "kelas" ? !prev : true));
+                setEditProfil(false);
+                setTabAktif("presensi");
               }}
-              className="text-xs bg-emerald-600 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500"
+              className={`flex-1 py-3 text-xs sm:text-sm font-semibold border-b-2 transition ${
+                tabAktif === "presensi"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
             >
-              Profil
+              2. Presensi
             </button>
             <button
-              onClick={logoutGuru}
-              className="text-xs bg-emerald-800 hover:bg-emerald-900 px-3 py-1.5 rounded-lg"
+              onClick={() => {
+                setEditProfil(false);
+                setTabAktif("akademik");
+              }}
+              className={`flex-1 py-3 text-xs sm:text-sm font-semibold border-b-2 transition ${
+                tabAktif === "akademik"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
             >
-              Keluar
+              3. Akademik
             </button>
           </div>
-        </div>
-      </header>
-
-      {/* Navigasi Antar Modul (Mobile-First) */}
-      <nav className="bg-white border-b border-slate-200">
-        <div className="max-w-2xl mx-auto flex px-2">
-          <button
-            onClick={() => setTabAktif("kelas")}
-            className={`flex-1 py-3 text-sm font-semibold border-b-2 transition ${
-              tabAktif === "kelas"
-                ? "border-emerald-600 text-emerald-700"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            1. Kelas & Siswa
-          </button>
-          <button
-            onClick={() => {
-              setEditProfil(false);
-              setTabAktif("presensi");
-            }}
-            className={`flex-1 py-3 text-sm font-semibold border-b-2 transition ${
-              tabAktif === "presensi"
-                ? "border-emerald-600 text-emerald-700"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            2. Presensi
-          </button>
-        </div>
-      </nav>
+        </nav>
       </div>
 
       {/* Isi Modul Aktif */}
-      {tabAktif === "kelas" ? (
+      {tabAktif === "kelas" && (
         <ModulKelasSiswa
           user={user}
           hideHeader={true}
@@ -148,9 +161,22 @@ export default function HomePage() {
             setEditProfil(false);
             setTabAktif("presensi");
           }}
+          onBukaAkademik={() => {
+            setEditProfil(false);
+            setTabAktif("akademik");
+          }}
         />
-      ) : (
+      )}
+
+      {tabAktif === "presensi" && (
         <ModulPresensi
+          user={user}
+          onBukaKelasSiswa={() => setTabAktif("kelas")}
+        />
+      )}
+
+      {tabAktif === "akademik" && (
+        <ModulAkademik
           user={user}
           onBukaKelasSiswa={() => setTabAktif("kelas")}
         />

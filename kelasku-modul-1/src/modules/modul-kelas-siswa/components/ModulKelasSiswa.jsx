@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ambilProfilGuru,
   simpanProfilGuru,
@@ -11,6 +11,9 @@ import {
   ambilSiswa,
   tambahSiswa,
   arsipkanSiswa,
+  normalisasiNama,
+  cariSiswaGanda,
+  rapikanSiswaGanda,
   importSiswaDariExcel,
   exportSiswaKeExcel,
   logoutGuru,
@@ -23,6 +26,7 @@ export default function ModulKelasSiswa({
   onTutupEditProfil,
   onProfilBerubah,
   onBukaPresensi,
+  onBukaAkademik,
 }) {
   const [profil, setProfil] = useState({
     namaGuru: "",
@@ -42,7 +46,9 @@ export default function ModulKelasSiswa({
 
   const [daftarSiswa, setDaftarSiswa] = useState([]);
   const [inputSiswa, setInputSiswa] = useState("");
-  const [pesan, setPesan] = useState("");
+  const [mengimpor, setMengimpor] = useState(false);
+  const [merapikan, setMerapikan] = useState(false);
+  const [pesan, setPesan] = useState(null); // { tipe: "sukses" | "info" | "error", teks }
 
   useEffect(() => {
     async function muatAwal() {
@@ -84,6 +90,8 @@ export default function ModulKelasSiswa({
     muatSiswa();
   }, [user.uid, kelasAktif]);
 
+  const daftarGanda = useMemo(() => cariSiswaGanda(daftarSiswa), [daftarSiswa]);
+
   function tutupProfil() {
     if (hideHeader && onTutupEditProfil) {
       onTutupEditProfil();
@@ -97,7 +105,7 @@ export default function ModulKelasSiswa({
     await simpanProfilGuru(user.uid, profil);
     if (onProfilBerubah) onProfilBerubah(profil);
     tutupProfil();
-    setPesan("Profil guru & sekolah berhasil diperbarui.");
+    setPesan({ tipe: "sukses", teks: "Profil guru & sekolah berhasil diperbarui." });
   }
 
   async function handleTambahTA(e) {
@@ -130,8 +138,20 @@ export default function ModulKelasSiswa({
 
   async function handleTambahSiswa(e) {
     e.preventDefault();
-    if (!inputSiswa.trim() || !kelasAktif) return;
-    await tambahSiswa(user.uid, { nama: inputSiswa, kelasId: kelasAktif.id });
+    const namaBersih = inputSiswa.trim().replace(/\s+/g, " ");
+    if (!namaBersih || !kelasAktif) return;
+
+    const sudahAda = daftarSiswa.some(
+      (s) => normalisasiNama(s.nama) === normalisasiNama(namaBersih)
+    );
+    if (sudahAda) {
+      const lanjut = confirm(
+        `Nama "${namaBersih}" sudah ada di kelas ${kelasAktif.nama}. Tetap tambahkan sebagai siswa berbeda?`
+      );
+      if (!lanjut) return;
+    }
+
+    await tambahSiswa(user.uid, { nama: namaBersih, kelasId: kelasAktif.id });
     setDaftarSiswa(await ambilSiswa(user.uid, kelasAktif.id));
     setInputSiswa("");
   }
@@ -142,16 +162,65 @@ export default function ModulKelasSiswa({
     setDaftarSiswa(await ambilSiswa(user.uid, kelasAktif.id));
   }
 
+  async function handleRapikanGanda() {
+    if (!kelasAktif || daftarGanda.length === 0) return;
+    const setuju = confirm(
+      `Ditemukan ${daftarGanda.length} baris nama siswa ganda di kelas ${kelasAktif.nama}. Sistem akan mengarsipkan salinan gandanya dan menyisakan 1 nama untuk setiap siswa. Lanjutkan?`
+    );
+    if (!setuju) return;
+
+    setMerapikan(true);
+    try {
+      const jml = await rapikanSiswaGanda(user.uid, daftarSiswa);
+      setDaftarSiswa(await ambilSiswa(user.uid, kelasAktif.id));
+      setPesan({
+        tipe: "sukses",
+        teks: `Berhasil merapikan ${jml} baris nama siswa ganda. Data riwayat lama tetap aman.`,
+      });
+    } catch (err) {
+      setPesan({ tipe: "error", teks: `Gagal merapikan: ${err.message}` });
+    } finally {
+      setMerapikan(false);
+    }
+  }
+
   async function handleImportExcel(e) {
     const file = e.target.files?.[0];
     if (!file || !kelasAktif) return;
+    setMengimpor(true);
+    setPesan(null);
     try {
-      const jumlah = await importSiswaDariExcel(user.uid, kelasAktif.id, file);
+      const hasil = await importSiswaDariExcel(
+        user.uid,
+        kelasAktif.id,
+        file,
+        daftarSiswa
+      );
       setDaftarSiswa(await ambilSiswa(user.uid, kelasAktif.id));
-      setPesan(`Berhasil mengimpor ${jumlah} siswa ke kelas ${kelasAktif.nama}.`);
+
+      const contohDilewati = hasil.daftarDilewati.slice(0, 3).join(", ");
+      const sisa = hasil.dilewati > 3 ? `, dan ${hasil.dilewati - 3} lainnya` : "";
+
+      if (hasil.ditambahkan > 0 && hasil.dilewati === 0) {
+        setPesan({
+          tipe: "sukses",
+          teks: `Berhasil mengimpor ${hasil.ditambahkan} siswa baru ke kelas ${kelasAktif.nama}.`,
+        });
+      } else if (hasil.ditambahkan > 0 && hasil.dilewati > 0) {
+        setPesan({
+          tipe: "info",
+          teks: `Berhasil menambahkan ${hasil.ditambahkan} siswa baru. ${hasil.dilewati} nama ganda otomatis dilewati agar tidak masuk dua kali (${contohDilewati}${sisa}).`,
+        });
+      } else {
+        setPesan({
+          tipe: "info",
+          teks: `Tidak ada siswa baru yang ditambahkan. Semua ${hasil.dilewati} nama di file sudah ada di kelas ${kelasAktif.nama} atau tertulis ganda di dalam file.`,
+        });
+      }
     } catch (err) {
-      setPesan(`Gagal impor: ${err.message}`);
+      setPesan({ tipe: "error", teks: `Gagal impor: ${err.message}` });
     } finally {
+      setMengimpor(false);
       e.target.value = "";
     }
   }
@@ -189,9 +258,17 @@ export default function ModulKelasSiswa({
 
       <main className="max-w-2xl mx-auto p-4 space-y-5">
         {pesan && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-lg flex justify-between">
-            <span>{pesan}</span>
-            <button onClick={() => setPesan("")} className="font-bold ml-2">
+          <div
+            className={`p-3 rounded-lg text-sm border flex justify-between gap-2 ${
+              pesan.tipe === "error"
+                ? "bg-red-50 border-red-200 text-red-800"
+                : pesan.tipe === "info"
+                ? "bg-amber-50 border-amber-200 text-amber-800"
+                : "bg-emerald-50 border-emerald-200 text-emerald-800"
+            }`}
+          >
+            <span>{pesan.teks}</span>
+            <button onClick={() => setPesan(null)} className="font-bold ml-2">
               ×
             </button>
           </div>
@@ -323,10 +400,11 @@ export default function ModulKelasSiswa({
             {kelasAktif && (
               <div className="flex gap-2">
                 <label className="cursor-pointer px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-medium">
-                  Import Excel
+                  {mengimpor ? "Mengimpor..." : "Import Excel"}
                   <input
                     type="file"
                     accept=".xlsx,.xls,.csv"
+                    disabled={mengimpor}
                     onChange={handleImportExcel}
                     className="hidden"
                   />
@@ -348,6 +426,24 @@ export default function ModulKelasSiswa({
             </p>
           ) : (
             <>
+              {/* Peringatan Otomatis jika Ada Nama Ganda dari Import Sebelumnya */}
+              {daftarGanda.length > 0 && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-amber-900">
+                    Terdeteksi <strong>{daftarGanda.length} nama siswa ganda</strong>{" "}
+                    di kelas ini.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRapikanGanda}
+                    disabled={merapikan}
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50"
+                  >
+                    {merapikan ? "Merapikan..." : "Rapikan (Sisakan 1)"}
+                  </button>
+                </div>
+              )}
+
               <form onSubmit={handleTambahSiswa} className="flex gap-2">
                 <input
                   type="text"
@@ -362,8 +458,9 @@ export default function ModulKelasSiswa({
               </form>
 
               <p className="text-xs text-slate-500">
-                Tip Import Excel: siapkan file Excel dengan judul kolom{" "}
-                <strong>Nama Siswa</strong> di baris pertama.
+                Tip Import Excel: siapkan kolom berjudul{" "}
+                <strong>Nama Siswa</strong>. Nama yang sudah ada (atau tertulis
+                kembar di dalam file) akan otomatis dilewati agar tidak masuk dua kali.
               </p>
 
               <ul className="divide-y divide-slate-100">
@@ -392,15 +489,26 @@ export default function ModulKelasSiswa({
                 )}
               </ul>
 
-              {daftarSiswa.length > 0 && onBukaPresensi && (
-                <div className="pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={onBukaPresensi}
-                    className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-sm font-semibold transition"
-                  >
-                    Lanjut Isi Presensi Kelas {kelasAktif.nama} →
-                  </button>
+              {daftarSiswa.length > 0 && (onBukaPresensi || onBukaAkademik) && (
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {onBukaPresensi && (
+                    <button
+                      type="button"
+                      onClick={onBukaPresensi}
+                      className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs sm:text-sm font-semibold transition"
+                    >
+                      Isi Presensi {kelasAktif.nama} →
+                    </button>
+                  )}
+                  {onBukaAkademik && (
+                    <button
+                      type="button"
+                      onClick={onBukaAkademik}
+                      className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg text-xs sm:text-sm font-semibold transition"
+                    >
+                      Nilai & Jurnal {kelasAktif.nama} →
+                    </button>
+                  )}
                 </div>
               )}
             </>

@@ -19,6 +19,14 @@ import {
 import * as XLSX from "xlsx";
 import { auth, db } from "@/lib/firebase";
 
+// Menyamakan format nama untuk pengecekan ganda (abaikan huruf besar/kecil & spasi berlebih)
+export function normalisasiNama(nama) {
+  return String(nama || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
 // Mengubah username menjadi format email internal untuk Firebase Auth
 function formatUsernameToEmail(username) {
   const bersih = username.trim().toLowerCase();
@@ -114,7 +122,7 @@ export async function tambahKelas(uid, { nama, tahunAjaranId }) {
 }
 
 // 4. DATA SISWA RINGKAS (Arsip / soft-delete agar aman untuk Modul 2 & 3)
-export async function ambilSiswa(uid, kelasId) {
+export async function ambilSemuaSiswaKelas(uid, kelasId) {
   const q = query(
     collection(db, "users", uid, "siswa"),
     where("kelasId", "==", kelasId)
@@ -122,13 +130,18 @@ export async function ambilSiswa(uid, kelasId) {
   const snap = await getDocs(q);
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((s) => !s.diarsipkan)
     .sort((a, b) => a.nama.localeCompare(b.nama));
 }
 
+export async function ambilSiswa(uid, kelasId) {
+  const semua = await ambilSemuaSiswaKelas(uid, kelasId);
+  return semua.filter((s) => !s.diarsipkan);
+}
+
 export async function tambahSiswa(uid, { nama, kelasId }) {
+  const namaBersih = nama.trim().replace(/\s+/g, " ");
   await addDoc(collection(db, "users", uid, "siswa"), {
-    nama: nama.trim(),
+    nama: namaBersih,
     kelasId,
     diarsipkan: false,
     createdAt: serverTimestamp(),
@@ -139,43 +152,115 @@ export async function arsipkanSiswa(uid, siswaId) {
   await updateDoc(doc(db, "users", uid, "siswa", siswaId), { diarsipkan: true });
 }
 
-// 5. IMPORT & EXPORT EXCEL (SheetJS)
-export async function importSiswaDariExcel(uid, kelasId, file) {
+// Mencari siswa aktif yang memiliki nama kembar di satu kelas
+export function cariSiswaGanda(daftarSiswaAktif) {
+  const terlihat = new Set();
+  const duplikat = [];
+  daftarSiswaAktif.forEach((s) => {
+    const kunci = normalisasiNama(s.nama);
+    if (!kunci) return;
+    if (terlihat.has(kunci)) {
+      duplikat.push(s);
+    } else {
+      terlihat.add(kunci);
+    }
+  });
+  return duplikat;
+}
+
+// Mengarsipkan salinan ganda (menyisakan 1 nama per siswa, aman bagi riwayat lama)
+export async function rapikanSiswaGanda(uid, daftarSiswaAktif) {
+  const duplikat = cariSiswaGanda(daftarSiswaAktif);
+  if (duplikat.length === 0) return 0;
+
+  const ukuranChunk = 400;
+  for (let i = 0; i < duplikat.length; i += ukuranChunk) {
+    const batch = writeBatch(db);
+    duplikat.slice(i, i + ukuranChunk).forEach((s) => {
+      batch.update(doc(db, "users", uid, "siswa", s.id), { diarsipkan: true });
+    });
+    await batch.commit();
+  }
+  return duplikat.length;
+}
+
+// 5. IMPORT & EXPORT EXCEL (SheetJS) — DENGAN PENCEGAH NAMA GANDA
+export async function importSiswaDariExcel(
+  uid,
+  kelasId,
+  file,
+  daftarSiswaAktifSaatIni = null
+) {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array" });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet);
 
-  const daftarNama = rows
+  const HEADER_ABAIKAN = new Set(["nama siswa", "nama", "nama lengkap"]);
+
+  const daftarMentah = rows
     .map((row) => {
       const nilai =
         row["Nama Siswa"] ||
         row["nama siswa"] ||
         row["Nama"] ||
         row["nama"] ||
+        row["Nama Lengkap"] ||
+        row["nama lengkap"] ||
         Object.values(row)[0];
-      return nilai ? String(nilai).trim() : "";
+      return nilai ? String(nilai).trim().replace(/\s+/g, " ") : "";
     })
-    .filter((n) => n.length > 0);
+    .filter((n) => n.length > 0 && !HEADER_ABAIKAN.has(normalisasiNama(n)));
 
-  if (daftarNama.length === 0) {
+  if (daftarMentah.length === 0) {
     throw new Error(
       "Tidak ada nama siswa yang ditemukan. Pastikan ada kolom berjudul 'Nama Siswa'."
     );
   }
 
-  const batch = writeBatch(db);
-  daftarNama.forEach((nama) => {
-    const newRef = doc(collection(db, "users", uid, "siswa"));
-    batch.set(newRef, {
-      nama,
-      kelasId,
-      diarsipkan: false,
-      createdAt: serverTimestamp(),
-    });
+  // Ambil daftar nama aktif di kelas ini untuk dicocokkan (cegah duplikat dengan DB)
+  const siswaAda =
+    daftarSiswaAktifSaatIni !== null
+      ? daftarSiswaAktifSaatIni
+      : await ambilSiswa(uid, kelasId);
+
+  const namaSudahAda = new Set(siswaAda.map((s) => normalisasiNama(s.nama)));
+  const namaDalamFile = new Set();
+
+  const namaBaru = [];
+  const daftarDilewati = [];
+
+  daftarMentah.forEach((nama) => {
+    const kunci = normalisasiNama(nama);
+    if (namaSudahAda.has(kunci) || namaDalamFile.has(kunci)) {
+      daftarDilewati.push(nama);
+    } else {
+      namaDalamFile.add(kunci);
+      namaBaru.push(nama);
+    }
   });
-  await batch.commit();
-  return daftarNama.length;
+
+  // Simpan hanya nama baru secara bertahap (aman jika > 450 siswa)
+  const ukuranChunk = 400;
+  for (let i = 0; i < namaBaru.length; i += ukuranChunk) {
+    const batch = writeBatch(db);
+    namaBaru.slice(i, i + ukuranChunk).forEach((nama) => {
+      const newRef = doc(collection(db, "users", uid, "siswa"));
+      batch.set(newRef, {
+        nama,
+        kelasId,
+        diarsipkan: false,
+        createdAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  }
+
+  return {
+    ditambahkan: namaBaru.length,
+    dilewati: daftarDilewati.length,
+    daftarDilewati,
+  };
 }
 
 export function exportSiswaKeExcel(daftarSiswa, namaKelas) {
