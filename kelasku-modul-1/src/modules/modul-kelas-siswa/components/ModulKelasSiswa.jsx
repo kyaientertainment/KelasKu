@@ -16,12 +16,21 @@ import {
   logoutGuru,
 } from "../services/kelasSiswaService";
 
-export default function ModulKelasSiswa({ user }) {
+export default function ModulKelasSiswa({
+  user,
+  hideHeader = false,
+  editProfilEksternal = false,
+  onTutupEditProfil,
+  onProfilBerubah,
+  onBukaPresensi,
+}) {
   const [profil, setProfil] = useState({
     namaGuru: "",
     namaSekolah: "MI Salafiyah Wareng",
   });
-  const [editProfil, setEditProfil] = useState(false);
+  const [editProfilInternal, setEditProfilInternal] = useState(false);
+
+  const tampilkanEditProfil = hideHeader ? editProfilEksternal : editProfilInternal;
 
   const [daftarTA, setDaftarTA] = useState([]);
   const [taAktif, setTaAktif] = useState("");
@@ -39,12 +48,14 @@ export default function ModulKelasSiswa({ user }) {
     async function muatAwal() {
       const p = await ambilProfilGuru(user.uid);
       setProfil(p);
+      if (onProfilBerubah) onProfilBerubah(p);
       const ta = await ambilTahunAjaran(user.uid);
       setDaftarTA(ta);
       const aktif = ta.find((item) => !item.diarsipkan) || ta[0];
       if (aktif) setTaAktif(aktif.id);
     }
     muatAwal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.uid]);
 
   useEffect(() => {
@@ -73,10 +84,19 @@ export default function ModulKelasSiswa({ user }) {
     muatSiswa();
   }, [user.uid, kelasAktif]);
 
+  function tutupProfil() {
+    if (hideHeader && onTutupEditProfil) {
+      onTutupEditProfil();
+    } else {
+      setEditProfilInternal(false);
+    }
+  }
+
   async function handleSimpanProfil(e) {
     e.preventDefault();
     await simpanProfilGuru(user.uid, profil);
-    setEditProfil(false);
+    if (onProfilBerubah) onProfilBerubah(profil);
+    tutupProfil();
     setPesan("Profil guru & sekolah berhasil diperbarui.");
   }
 
@@ -139,32 +159,33 @@ export default function ModulKelasSiswa({ user }) {
   const taObj = daftarTA.find((t) => t.id === taAktif);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      {/* Header Atas */}
-      <header className="bg-emerald-700 text-white p-4 shadow-sm">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
-          <div>
-            <h1 className="font-bold text-lg">KelasKu</h1>
-            <p className="text-xs text-emerald-100">
-              {profil.namaGuru} • {profil.namaSekolah}
-            </p>
+    <div className={hideHeader ? "" : "min-h-screen bg-slate-50 pb-12"}>
+      {!hideHeader && (
+        <header className="bg-emerald-700 text-white p-4 shadow-sm">
+          <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+            <div>
+              <h1 className="font-bold text-lg">KelasKu</h1>
+              <p className="text-xs text-emerald-100">
+                {profil.namaGuru} • {profil.namaSekolah}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setEditProfilInternal(!editProfilInternal)}
+                className="text-xs bg-emerald-600 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500"
+              >
+                Profil
+              </button>
+              <button
+                onClick={logoutGuru}
+                className="text-xs bg-emerald-800 hover:bg-emerald-900 px-3 py-1.5 rounded-lg"
+              >
+                Keluar
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setEditProfil(!editProfil)}
-              className="text-xs bg-emerald-600 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500"
-            >
-              Profil
-            </button>
-            <button
-              onClick={logoutGuru}
-              className="text-xs bg-emerald-800 hover:bg-emerald-900 px-3 py-1.5 rounded-lg"
-            >
-              Keluar
-            </button>
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <main className="max-w-2xl mx-auto p-4 space-y-5">
         {pesan && (
@@ -177,7 +198,7 @@ export default function ModulKelasSiswa({ user }) {
         )}
 
         {/* Form Ubah Profil Singkat */}
-        {editProfil && (
+        {tampilkanEditProfil && (
           <section className="bg-white p-4 rounded-xl border border-emerald-200 shadow-sm space-y-3">
             <h2 className="font-semibold text-slate-800">Ubah Profil Guru & Sekolah</h2>
             <form onSubmit={handleSimpanProfil} className="space-y-3">
@@ -186,14 +207,14 @@ export default function ModulKelasSiswa({ user }) {
                 placeholder="Nama Guru"
                 value={profil.namaGuru}
                 onChange={(e) => setProfil({ ...profil, namaGuru: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
               />
               <input
                 type="text"
                 placeholder="Nama Madrasah / Sekolah"
                 value={profil.namaSekolah}
                 onChange={(e) => setProfil({ ...profil, namaSekolah: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900"
               />
               <div className="flex gap-2">
                 <button className="px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg">
@@ -201,7 +222,7 @@ export default function ModulKelasSiswa({ user }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditProfil(false)}
+                  onClick={tutupProfil}
                   className="px-4 py-2 bg-slate-100 text-slate-700 text-sm rounded-lg"
                 >
                   Batal
@@ -370,6 +391,18 @@ export default function ModulKelasSiswa({ user }) {
                   ))
                 )}
               </ul>
+
+              {daftarSiswa.length > 0 && onBukaPresensi && (
+                <div className="pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={onBukaPresensi}
+                    className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-sm font-semibold transition"
+                  >
+                    Lanjut Isi Presensi Kelas {kelasAktif.nama} →
+                  </button>
+                </div>
+              )}
             </>
           )}
         </section>

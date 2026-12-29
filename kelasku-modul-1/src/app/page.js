@@ -4,18 +4,37 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth, isFirebaseConfigured } from "@/lib/firebase";
 import AuthForm from "@/modules/modul-kelas-siswa/components/AuthForm";
 import ModulKelasSiswa from "@/modules/modul-kelas-siswa/components/ModulKelasSiswa";
+import {
+  ambilProfilGuru,
+  logoutGuru,
+} from "@/modules/modul-kelas-siswa/services/kelasSiswaService";
+import ModulPresensi from "@/modules/modul-presensi/components/ModulPresensi";
 
 export default function HomePage() {
   const [user, setUser] = useState(null);
   const [memuat, setMemuat] = useState(true);
+  const [profil, setProfil] = useState({
+    namaGuru: "",
+    namaSekolah: "MI Salafiyah Wareng",
+  });
+  const [tabAktif, setTabAktif] = useState("kelas"); // "kelas" | "presensi"
+  const [editProfil, setEditProfil] = useState(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
       setMemuat(false);
       return;
     }
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        try {
+          const p = await ambilProfilGuru(currentUser.uid);
+          setProfil(p);
+        } catch {
+          // biarkan profil bawaan sementara
+        }
+      }
       setMemuat(false);
     });
     return () => unsubscribe();
@@ -50,5 +69,92 @@ export default function HomePage() {
     );
   }
 
-  return user ? <ModulKelasSiswa user={user} /> : <AuthForm />;
+  if (!user) {
+    return <AuthForm />;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-12">
+      {/* Header & Navigasi Sticky Bersama (Anti Tumpang Tindih) */}
+      <div className="sticky top-0 z-20 shadow-sm">
+      {/* Header Utama */}
+      <header className="bg-emerald-700 text-white p-4">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+          <div>
+            <h1 className="font-bold text-lg leading-tight">KelasKu</h1>
+            <p className="text-xs text-emerald-100">
+              {profil.namaGuru || "Guru"} • {profil.namaSekolah}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setTabAktif("kelas");
+                setEditProfil((prev) => (tabAktif === "kelas" ? !prev : true));
+              }}
+              className="text-xs bg-emerald-600 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-500"
+            >
+              Profil
+            </button>
+            <button
+              onClick={logoutGuru}
+              className="text-xs bg-emerald-800 hover:bg-emerald-900 px-3 py-1.5 rounded-lg"
+            >
+              Keluar
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Navigasi Antar Modul (Mobile-First) */}
+      <nav className="bg-white border-b border-slate-200">
+        <div className="max-w-2xl mx-auto flex px-2">
+          <button
+            onClick={() => setTabAktif("kelas")}
+            className={`flex-1 py-3 text-sm font-semibold border-b-2 transition ${
+              tabAktif === "kelas"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            1. Kelas & Siswa
+          </button>
+          <button
+            onClick={() => {
+              setEditProfil(false);
+              setTabAktif("presensi");
+            }}
+            className={`flex-1 py-3 text-sm font-semibold border-b-2 transition ${
+              tabAktif === "presensi"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            2. Presensi
+          </button>
+        </div>
+      </nav>
+      </div>
+
+      {/* Isi Modul Aktif */}
+      {tabAktif === "kelas" ? (
+        <ModulKelasSiswa
+          user={user}
+          hideHeader={true}
+          editProfilEksternal={editProfil}
+          onTutupEditProfil={() => setEditProfil(false)}
+          onProfilBerubah={(p) => setProfil(p)}
+          onBukaPresensi={() => {
+            setEditProfil(false);
+            setTabAktif("presensi");
+          }}
+        />
+      ) : (
+        <ModulPresensi
+          user={user}
+          onBukaKelasSiswa={() => setTabAktif("kelas")}
+        />
+      )}
+    </div>
+  );
 }
