@@ -118,6 +118,7 @@ export async function editNamaMapel(
       "bankTp",
       "laciMateri",
       "jadwalPelajaran",
+      "jadwalMengajarGuru",
     ];
     for (const namaKol of koleksiStandar) {
       const snap = await getDocs(collection(db, "users", uid, namaKol));

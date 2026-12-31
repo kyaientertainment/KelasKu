@@ -10,6 +10,7 @@ import { ambilDaftarMapel, DAFTAR_MAPEL_BAWAAN } from "@/lib/mapelService";
 import { simpanCacheLogoLokal } from "@/lib/logoHelper";
 import LogoSekolah from "@/components/LogoSekolah";
 import AuthForm from "@/modules/modul-kelas-siswa/components/AuthForm";
+import ModulDashboard from "@/modules/modul-dashboard/components/ModulDashboard";
 import ModulKelasSiswa from "@/modules/modul-kelas-siswa/components/ModulKelasSiswa";
 import ModulPresensi from "@/modules/modul-presensi/components/ModulPresensi";
 import ModulAkademik from "@/modules/modul-akademik/components/ModulAkademik";
@@ -17,8 +18,10 @@ import ModulKurikulum from "@/modules/modul-kurikulum/components/ModulKurikulum"
 import ModulWalikelas from "@/modules/modul-walikelas/components/ModulWalikelas";
 import ModulLaporan from "@/modules/modul-laporan/components/ModulLaporan";
 import ModulSistem from "@/modules/modul-sistem/components/ModulSistem";
+import ModulPengaturan from "@/modules/modul-pengaturan/components/ModulPengaturan";
 
 const MENU_NAV = [
+  { id: "dashboard", label: "Dashboard", sub: "Beranda" },
   { id: "kelas", label: "Kelas & Siswa", sub: "Modul 1" },
   { id: "presensi", label: "Presensi & Absensi", sub: "Modul 2" },
   { id: "akademik", label: "Akademik & Nilai", sub: "Modul 3" },
@@ -26,6 +29,7 @@ const MENU_NAV = [
   { id: "walikelas", label: "Wali Kelas & BK", sub: "Modul 5" },
   { id: "laporan", label: "Laporan & Cetak", sub: "Modul 6" },
   { id: "sistem", label: "Sistem & Backup", sub: "Modul 7" },
+  { id: "pengaturan", label: "Pengaturan", sub: "Akun & Jadwal" },
 ];
 
 export default function HomePage() {
@@ -37,7 +41,8 @@ export default function HomePage() {
     logoUrl: "",
   });
   const [daftarMapel, setDaftarMapel] = useState(DAFTAR_MAPEL_BAWAAN);
-  const [modulAktif, setModulAktif] = useState("kelas");
+  const [modulAktif, setModulAktif] = useState("dashboard");
+  const [konteksNav, setKonteksNav] = useState(null);
   const [drawerBuka, setDrawerBuka] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [online, setOnline] = useState(true);
@@ -99,6 +104,15 @@ export default function HomePage() {
     setDarkMode(baru);
     document.documentElement.classList.toggle("dark", baru);
     localStorage.setItem("kelasku_dark_mode", baru ? "1" : "0");
+  }
+
+  function navigasiKe(modulId, konteks = null) {
+    setKonteksNav(konteks ? { ...konteks, _ts: Date.now() } : null);
+    setModulAktif(modulId);
+    setDrawerBuka(false);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   if (!isFirebaseConfigured) {
@@ -166,10 +180,7 @@ export default function HomePage() {
           {MENU_NAV.map((item) => (
             <button
               key={item.id}
-              onClick={() => {
-                setModulAktif(item.id);
-                setDrawerBuka(false);
-              }}
+              onClick={() => navigasiKe(item.id, null)}
               className={`w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between ${
                 modulAktif === item.id
                   ? "bg-emerald-600 text-white shadow-sm"
@@ -239,6 +250,13 @@ export default function HomePage() {
         </header>
 
         <main className="p-4 sm:p-5 max-w-5xl w-full mx-auto flex-1">
+          {modulAktif === "dashboard" && (
+            <ModulDashboard
+              user={user}
+              profil={profil}
+              onNavigasi={navigasiKe}
+            />
+          )}
           {modulAktif === "kelas" && (
             <ModulKelasSiswa
               user={user}
@@ -248,12 +266,21 @@ export default function HomePage() {
               onMapelBerubah={setDaftarMapel}
             />
           )}
-          {modulAktif === "presensi" && <ModulPresensi user={user} />}
+          {modulAktif === "presensi" && (
+            <ModulPresensi
+              user={user}
+              konteksAwal={konteksNav}
+              onBukaKelasSiswa={() => navigasiKe("kelas")}
+            />
+          )}
           {modulAktif === "akademik" && (
             <ModulAkademik
               user={user}
               daftarMapel={daftarMapel}
               onMapelBerubah={setDaftarMapel}
+              konteksAwal={konteksNav}
+              onBukaKelasSiswa={() => navigasiKe("kelas")}
+              onBukaKurikulum={() => navigasiKe("kurikulum")}
             />
           )}
           {modulAktif === "kurikulum" && (
@@ -279,6 +306,18 @@ export default function HomePage() {
               darkMode={darkMode}
               onToggleDarkMode={toggleDarkMode}
               daftarMapel={daftarMapel}
+            />
+          )}
+          {modulAktif === "pengaturan" && (
+            <ModulPengaturan
+              user={user}
+              profil={profil}
+              onProfilBerubah={setProfil}
+              daftarMapel={daftarMapel}
+              onMapelBerubah={setDaftarMapel}
+              darkMode={darkMode}
+              onToggleDarkMode={toggleDarkMode}
+              konteksAwal={konteksNav}
             />
           )}
         </main>

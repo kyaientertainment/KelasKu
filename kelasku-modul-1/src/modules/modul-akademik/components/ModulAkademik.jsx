@@ -17,16 +17,27 @@ import TabJurnalMengajar from "./TabJurnalMengajar";
 import TabPelacakTugas from "./TabPelacakTugas";
 import { ambilTpKelas } from "@/modules/modul-kurikulum/services/kurikulumService";
 
-export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum }) {
+export default function ModulAkademik({
+  user,
+  daftarMapel = [],
+  onBukaKelasSiswa,
+  onBukaKurikulum,
+  konteksAwal,
+}) {
   const [daftarTA, setDaftarTA] = useState([]);
   const [taAktif, setTaAktif] = useState("");
   const [daftarKelas, setDaftarKelas] = useState([]);
   const [kelasAktif, setKelasAktif] = useState(null);
+  const [targetKelasId, setTargetKelasId] = useState(
+    konteksAwal?.kelasId || ""
+  );
 
   const [semester, setSemester] = useState(
     getSemesterDariTanggal(getTanggalHariIni())
   );
-  const [mapelAktif, setMapelAktif] = useState("Matematika");
+  const [mapelAktif, setMapelAktif] = useState(
+    konteksAwal?.mapel || daftarMapel[0] || "Matematika"
+  );
   const [inputMapelCustom, setInputMapelCustom] = useState("");
   const [tampilMapelCustom, setTampilMapelCustom] = useState(false);
 
@@ -38,8 +49,16 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
   const [semuaTp, setSemuaTp] = useState([]);
   const [memuat, setMemuat] = useState(true);
 
-  const [subTab, setSubTab] = useState("nilai"); // "nilai" | "jurnal" | "tugas"
+  const [subTab, setSubTab] = useState(konteksAwal?.subTab || "nilai"); // "nilai" | "jurnal" | "tugas"
   const [pesan, setPesan] = useState(null);
+
+  // Tangkap pintasan dari Dashboard (kelasId, mapel, subTab)
+  useEffect(() => {
+    if (!konteksAwal) return;
+    if (konteksAwal.subTab) setSubTab(konteksAwal.subTab);
+    if (konteksAwal.mapel) setMapelAktif(konteksAwal.mapel);
+    if (konteksAwal.kelasId) setTargetKelasId(konteksAwal.kelasId);
+  }, [konteksAwal]);
 
   // 1. Muat Tahun Ajaran
   useEffect(() => {
@@ -51,7 +70,10 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
         const aktif = ta.find((item) => !item.diarsipkan) || ta[0];
         if (aktif) setTaAktif(aktif.id);
       } catch (err) {
-        setPesan({ tipe: "error", teks: `Gagal memuat tahun ajaran: ${err.message}` });
+        setPesan({
+          tipe: "error",
+          teks: `Gagal memuat tahun ajaran: ${err.message}`,
+        });
       } finally {
         setMemuat(false);
       }
@@ -69,10 +91,20 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
     async function muatKelas() {
       const k = await ambilKelas(user.uid, taAktif);
       setDaftarKelas(k);
-      setKelasAktif(k[0] || null);
+      if (targetKelasId) {
+        const ketemu = k.find((item) => item.id === targetKelasId);
+        if (ketemu) {
+          setKelasAktif(ketemu);
+          setTargetKelasId("");
+          return;
+        }
+      }
+      setKelasAktif((prev) =>
+        prev && k.some((item) => item.id === prev.id) ? prev : k[0] || null
+      );
     }
     muatKelas();
-  }, [user.uid, taAktif]);
+  }, [user.uid, taAktif, targetKelasId]);
 
   // 3. Muat siswa, pengaturan bobot, asesmen, jurnal, dan tugas saat Kelas berubah
   useEffect(() => {
@@ -88,14 +120,15 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
     async function muatData() {
       setMemuat(true);
       try {
-        const [siswa, pengaturan, asesmen, jurnal, tugas, tpList] = await Promise.all([
-          ambilSemuaSiswaKelas(user.uid, kelasAktif.id),
-          ambilPengaturanNilaiKelas(user.uid, kelasAktif.id),
-          ambilAsesmenKelas(user.uid, kelasAktif.id),
-          ambilJurnalKelas(user.uid, kelasAktif.id),
-          ambilTugasKelas(user.uid, kelasAktif.id),
-          ambilTpKelas(user.uid, kelasAktif.id).catch(() => []),
-        ]);
+        const [siswa, pengaturan, asesmen, jurnal, tugas, tpList] =
+          await Promise.all([
+            ambilSemuaSiswaKelas(user.uid, kelasAktif.id),
+            ambilPengaturanNilaiKelas(user.uid, kelasAktif.id),
+            ambilAsesmenKelas(user.uid, kelasAktif.id),
+            ambilJurnalKelas(user.uid, kelasAktif.id),
+            ambilTugasKelas(user.uid, kelasAktif.id),
+            ambilTpKelas(user.uid, kelasAktif.id).catch(() => []),
+          ]);
         setSemuaSiswa(siswa);
         setPengaturanList(pengaturan);
         setSemuaAsesmen(asesmen);
@@ -103,7 +136,10 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
         setSemuaTugas(tugas);
         setSemuaTp(tpList);
       } catch (err) {
-        setPesan({ tipe: "error", teks: `Gagal memuat data akademik: ${err.message}` });
+        setPesan({
+          tipe: "error",
+          teks: `Gagal memuat data akademik: ${err.message}`,
+        });
       } finally {
         setMemuat(false);
       }
@@ -116,16 +152,25 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
     [semuaSiswa]
   );
 
-  // Gabungkan daftar mapel bawaan + mapel kustom yang pernah dipakai guru
+  // Gabungkan daftar mapel global + mapel kustom yang pernah dipakai guru
   const opsiMapel = useMemo(() => {
-    const setMapel = new Set(DAFTAR_MAPEL_BAWAAN);
+    const dasar =
+      daftarMapel && daftarMapel.length > 0 ? daftarMapel : DAFTAR_MAPEL_BAWAAN;
+    const setMapel = new Set(dasar);
     pengaturanList.forEach((p) => p.mapel && setMapel.add(p.mapel));
     semuaAsesmen.forEach((a) => a.mapel && setMapel.add(a.mapel));
     semuaJurnal.forEach((j) => j.mapel && setMapel.add(j.mapel));
     semuaTugas.forEach((t) => t.mapel && setMapel.add(t.mapel));
     if (mapelAktif) setMapel.add(mapelAktif);
     return Array.from(setMapel);
-  }, [pengaturanList, semuaAsesmen, semuaJurnal, semuaTugas, mapelAktif]);
+  }, [
+    daftarMapel,
+    pengaturanList,
+    semuaAsesmen,
+    semuaJurnal,
+    semuaTugas,
+    mapelAktif,
+  ]);
 
   function handleTambahMapelCustom(e) {
     e.preventDefault();
@@ -237,7 +282,10 @@ export default function ModulAkademik({ user, onBukaKelasSiswa, onBukaKurikulum 
                   </button>
                 </div>
                 {tampilMapelCustom ? (
-                  <form onSubmit={handleTambahMapelCustom} className="flex gap-1.5">
+                  <form
+                    onSubmit={handleTambahMapelCustom}
+                    className="flex gap-1.5"
+                  >
                     <input
                       type="text"
                       placeholder="Nama mapel..."

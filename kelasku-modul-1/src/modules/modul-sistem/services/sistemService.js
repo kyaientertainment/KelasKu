@@ -30,6 +30,8 @@ const SEMUA_KOLEKSI_BACKUP = [
   "jadwalPelajaran",
   "piketKelas",
   "prestasiEkskul",
+  "hariLiburKegiatan",
+  "jadwalMengajarGuru",
   "pengaturan",
 ];
 

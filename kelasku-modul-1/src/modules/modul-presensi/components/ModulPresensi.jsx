@@ -14,6 +14,11 @@ import {
   hitungAlpaBulanMap,
   hitungRekapPresensi,
 } from "../services/presensiService";
+import {
+  ambilHariLiburKegiatan,
+  cariKegiatanTanggal,
+} from "@/lib/hariLiburService";
+import KelolaHariLiburPanel from "@/components/KelolaHariLiburPanel";
 
 const STATUS_STYLE = {
   H: "bg-emerald-600 text-white border-emerald-600",
@@ -22,9 +27,15 @@ const STATUS_STYLE = {
   A: "bg-red-600 text-white border-red-600",
 };
 
+const BANNER_LIBUR_STYLE = {
+  "Libur Nasional/Sekolah": "bg-red-50 border-red-200 text-red-900",
+  "Rapat Guru": "bg-amber-50 border-amber-200 text-amber-900",
+  "Kegiatan Sekolah/Lomba": "bg-blue-50 border-blue-200 text-blue-900",
+};
+
 const URUTAN_STATUS = ["H", "S", "I", "A"];
 
-export default function ModulPresensi({ user, onBukaKelasSiswa }) {
+export default function ModulPresensi({ user, onBukaKelasSiswa, konteksAwal }) {
   const [daftarTA, setDaftarTA] = useState([]);
   const [taAktif, setTaAktif] = useState("");
   const [daftarKelas, setDaftarKelas] = useState([]);
@@ -32,10 +43,17 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
 
   const [semuaSiswa, setSemuaSiswa] = useState([]);
   const [semuaPresensi, setSemuaPresensi] = useState([]);
+  const [daftarHariLibur, setDaftarHariLibur] = useState([]);
+  const [modalLiburBuka, setModalLiburBuka] = useState(false);
   const [memuat, setMemuat] = useState(true);
 
   const [subTab, setSubTab] = useState("input");
-  const [tanggal, setTanggal] = useState(getTanggalHariIni());
+  const [tanggal, setTanggal] = useState(
+    konteksAwal?.tanggal || getTanggalHariIni()
+  );
+  const [targetKelasId, setTargetKelasId] = useState(
+    konteksAwal?.kelasId || ""
+  );
 
   const [draftCatatan, setDraftCatatan] = useState({});
   const [sudahTersimpan, setSudahTersimpan] = useState(false);
@@ -43,21 +61,44 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
   const [pesan, setPesan] = useState(null);
 
   const [modeRekap, setModeRekap] = useState("bulan");
-  const [bulanRekap, setBulanRekap] = useState(getBulanDariTanggal(getTanggalHariIni()));
-  const [semesterRekap, setSemesterRekap] = useState(
-    getSemesterDariTanggal(getTanggalHariIni())
+  const [bulanRekap, setBulanRekap] = useState(
+    getBulanDariTanggal(konteksAwal?.tanggal || getTanggalHariIni())
   );
+  const [semesterRekap, setSemesterRekap] = useState(
+    getSemesterDariTanggal(konteksAwal?.tanggal || getTanggalHariIni())
+  );
+
+  // Tangkap konteks pintasan dari Dashboard (kelasId & tanggal)
+  useEffect(() => {
+    if (!konteksAwal) return;
+    if (konteksAwal.tanggal) {
+      setTanggal(konteksAwal.tanggal);
+      setBulanRekap(getBulanDariTanggal(konteksAwal.tanggal));
+      setSemesterRekap(getSemesterDariTanggal(konteksAwal.tanggal));
+    }
+    if (konteksAwal.kelasId) {
+      setTargetKelasId(konteksAwal.kelasId);
+      setSubTab("input");
+    }
+  }, [konteksAwal]);
 
   useEffect(() => {
     async function muatAwal() {
       setMemuat(true);
       try {
-        const ta = await ambilTahunAjaran(user.uid);
+        const [ta, libur] = await Promise.all([
+          ambilTahunAjaran(user.uid),
+          ambilHariLiburKegiatan(user.uid).catch(() => []),
+        ]);
         setDaftarTA(ta);
+        setDaftarHariLibur(libur);
         const aktif = ta.find((item) => !item.diarsipkan) || ta[0];
         if (aktif) setTaAktif(aktif.id);
       } catch (err) {
-        setPesan({ tipe: "error", teks: `Gagal memuat tahun ajaran: ${err.message}` });
+        setPesan({
+          tipe: "error",
+          teks: `Gagal memuat tahun ajaran: ${err.message}`,
+        });
       } finally {
         setMemuat(false);
       }
@@ -74,10 +115,20 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
     async function muatKelas() {
       const k = await ambilKelas(user.uid, taAktif);
       setDaftarKelas(k);
-      setKelasAktif(k[0] || null);
+      if (targetKelasId) {
+        const ketemu = k.find((item) => item.id === targetKelasId);
+        if (ketemu) {
+          setKelasAktif(ketemu);
+          setTargetKelasId("");
+          return;
+        }
+      }
+      setKelasAktif((prev) =>
+        prev && k.some((item) => item.id === prev.id) ? prev : k[0] || null
+      );
     }
     muatKelas();
-  }, [user.uid, taAktif]);
+  }, [user.uid, taAktif, targetKelasId]);
 
   useEffect(() => {
     if (!kelasAktif) {
@@ -95,7 +146,10 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
         setSemuaSiswa(siswa);
         setSemuaPresensi(presensi);
       } catch (err) {
-        setPesan({ tipe: "error", teks: `Gagal memuat data kelas: ${err.message}` });
+        setPesan({
+          tipe: "error",
+          teks: `Gagal memuat data kelas: ${err.message}`,
+        });
       } finally {
         setMemuat(false);
       }
@@ -106,6 +160,12 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
   const siswaAktif = useMemo(
     () => semuaSiswa.filter((s) => !s.diarsipkan),
     [semuaSiswa]
+  );
+
+  // Cek apakah tanggal yang dipilih masuk daftar Hari Libur / Kegiatan Sekolah
+  const kegiatanTanggalDipilih = useMemo(
+    () => cariKegiatanTanggal(daftarHariLibur, tanggal),
+    [daftarHariLibur, tanggal]
   );
 
   useEffect(() => {
@@ -163,7 +223,9 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
   const tanggalTersimpanBulanIni = useMemo(
     () =>
       semuaPresensi
-        .filter((d) => (d.bulan || getBulanDariTanggal(d.tanggal)) === bulanTanggalAktif)
+        .filter(
+          (d) => (d.bulan || getBulanDariTanggal(d.tanggal)) === bulanTanggalAktif
+        )
         .map((d) => d.tanggal)
         .sort((a, b) => (a < b ? 1 : -1)),
     [semuaPresensi, bulanTanggalAktif]
@@ -312,19 +374,28 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
       <section className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-800">Presensi & Kehadiran</h2>
-          {daftarTA.length > 0 && (
-            <select
-              value={taAktif}
-              onChange={(e) => setTaAktif(e.target.value)}
-              className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white"
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalLiburBuka(true)}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
             >
-              {daftarTA.map((ta) => (
-                <option key={ta.id} value={ta.id}>
-                  TA {ta.nama} {ta.diarsipkan ? "(Arsip)" : ""}
-                </option>
-              ))}
-            </select>
-          )}
+              Kalender Libur / Kegiatan ({daftarHariLibur.length})
+            </button>
+            {daftarTA.length > 0 && (
+              <select
+                value={taAktif}
+                onChange={(e) => setTaAktif(e.target.value)}
+                className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white"
+              >
+                {daftarTA.map((ta) => (
+                  <option key={ta.id} value={ta.id}>
+                    TA {ta.nama} {ta.diarsipkan ? "(Arsip)" : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
         {daftarKelas.length === 0 ? (
@@ -420,15 +491,59 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={semuaHadir}
-              disabled={daftarUrutInput.length === 0}
-              className="px-3 py-2 text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg disabled:opacity-40"
-            >
-              Reset Semua Hadir
-            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setModalLiburBuka(true)}
+                className="px-3 py-2 text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded-lg hover:bg-amber-100"
+              >
+                + Tandai Libur/Kegiatan
+              </button>
+              <button
+                type="button"
+                onClick={semuaHadir}
+                disabled={daftarUrutInput.length === 0}
+                className="px-3 py-2 text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg disabled:opacity-40"
+              >
+                Reset Semua Hadir
+              </button>
+            </div>
           </div>
+
+          {/* NOTIFIKASI OTOMATIS HARI LIBUR / KEGIATAN SEKOLAH */}
+          {kegiatanTanggalDipilih.length > 0 && (
+            <div className="space-y-2">
+              {kegiatanTanggalDipilih.map((keg) => (
+                <div
+                  key={keg.id}
+                  className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                    BANNER_LIBUR_STYLE[keg.kategori] ||
+                    "bg-amber-50 border-amber-200 text-amber-900"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold uppercase tracking-wide text-[11px]">
+                      Pemberitahuan Kalender: {keg.kategori}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setModalLiburBuka(true)}
+                      className="underline font-semibold text-[11px]"
+                    >
+                      Ubah / Kelola
+                    </button>
+                  </div>
+                  <p className="text-sm font-bold">{keg.keterangan}</p>
+                  <p className="opacity-90">
+                    Tanggal <strong>{formatTanggalIndonesia(tanggal)}</strong>{" "}
+                    tercatat sebagai hari libur/kegiatan sekolah. Pastikan Anda
+                    tidak salah menyimpan presensi agar rekap kehadiran bulanan
+                    tetap rapi.
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-4 gap-2 text-center">
             <div className="bg-emerald-50 border border-emerald-100 rounded-lg py-2">
@@ -824,6 +939,17 @@ export default function ModulPresensi({ user, onBukaKelasSiswa }) {
             </div>
           )}
         </section>
+      )}
+
+      {modalLiburBuka && (
+        <KelolaHariLiburPanel
+          uid={user.uid}
+          daftarKegiatan={daftarHariLibur}
+          onDaftarBerubah={setDaftarHariLibur}
+          tanggalDefault={tanggal}
+          isModal
+          onTutupModal={() => setModalLiburBuka(false)}
+        />
       )}
     </main>
   );
