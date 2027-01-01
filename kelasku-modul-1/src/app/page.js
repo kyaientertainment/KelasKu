@@ -276,6 +276,7 @@ export default function HomePage() {
           {modulAktif === "akademik" && (
             <ModulAkademik
               user={user}
+              profil={profil}
               daftarMapel={daftarMapel}
               onMapelBerubah={setDaftarMapel}
               konteksAwal={konteksNav}
