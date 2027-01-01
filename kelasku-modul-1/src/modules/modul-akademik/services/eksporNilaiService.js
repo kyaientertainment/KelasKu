@@ -108,12 +108,7 @@ function hitungRingkasanAngka(daftarAngka) {
   };
 }
 
-function siapkanDatasetEkspor({
-  semuaSiswa,
-  daftarAsesmen,
-  bobot,
-  kktp,
-}) {
+function siapkanDatasetEkspor({ semuaSiswa, daftarAsesmen, bobot, kktp }) {
   const bobotFinal = { ...BOBOT_BAWAAN, ...(bobot || {}) };
   const kktpNum = Number(kktp) || KKTP_BAWAAN;
   const asesmenBerlabel = urutkanDanLabeliAsesmen(daftarAsesmen);
@@ -136,7 +131,9 @@ function siapkanDatasetEkspor({
   const statPerKategori = {};
   KATEGORI_NILAI.forEach((kat) => {
     const nilaiList = rekap.baris.map((b) =>
-      b.rata[kat] === null || b.rata[kat] === undefined ? null : Number(b.rata[kat])
+      b.rata[kat] === null || b.rata[kat] === undefined
+        ? null
+        : Number(b.rata[kat])
     );
     statPerKategori[kat] = hitungRingkasanAngka(nilaiList);
   });
@@ -178,6 +175,21 @@ function buatTeksStatus(status) {
 
 function labelBobotRingkas(bobot) {
   return `F ${Number(bobot.Formatif) || 0}% • S ${Number(bobot.Sumatif) || 0}% • STS ${Number(bobot.STS) || 0}% • SAS ${Number(bobot.SAS) || 0}%`;
+}
+
+function bagiChunksAsesmenSeimbang(daftar) {
+  const chunks = [];
+  for (let i = 0; i < daftar.length; i += MAKS_PENILAIAN_PER_LEMBAR_PDF) {
+    chunks.push(daftar.slice(i, i + MAKS_PENILAIAN_PER_LEMBAR_PDF));
+  }
+  // Hindari lembar terakhir hanya berisi 1 kolom penilaian agar tampilan tetap seimbang
+  if (chunks.length > 1 && chunks[chunks.length - 1].length === 1) {
+    const pindah = chunks[chunks.length - 2].pop();
+    if (pindah) {
+      chunks[chunks.length - 1].unshift(pindah);
+    }
+  }
+  return chunks;
 }
 
 async function gambarKopPdfLandscape(
@@ -233,14 +245,14 @@ async function gambarKopPdfLandscape(
   return 34;
 }
 
-function gambarTandaTanganLandscape(docPdf, profil) {
+function gambarTandaTanganLandscape(docPdf, profil, offsetTambahan = 0) {
   const pageWidth = docPdf.internal.pageSize.getWidth();
   const pageHeight = docPdf.internal.pageSize.getHeight();
   const namaSekolah = profil?.namaSekolah || "MI Salafiyah Wareng";
   const namaGuru = profil?.namaGuru || "_____________________";
   const namaKepala = profil?.namaKepalaSekolah || "_____________________";
 
-  let y = (docPdf.lastAutoTable?.finalY || 120) + 10;
+  let y = (docPdf.lastAutoTable?.finalY || 120) + 10 + offsetTambahan;
   if (y + 34 > pageHeight - 10) {
     docPdf.addPage();
     y = 20;
@@ -312,15 +324,7 @@ export async function exportNilaiLengkapPdf({
   const namaSekolah = profil?.namaSekolah || "MI Salafiyah Wareng";
   const logoData = await ambilLogoDataUrlUntukCetak(profil?.logoUrl);
   const labelSem = Number(semester) === 1 ? "Ganjil" : "Genap";
-
-  const chunks = [];
-  for (
-    let i = 0;
-    i < asesmenBerlabel.length;
-    i += MAKS_PENILAIAN_PER_LEMBAR_PDF
-  ) {
-    chunks.push(asesmenBerlabel.slice(i, i + MAKS_PENILAIAN_PER_LEMBAR_PDF));
-  }
+  const chunks = bagiChunksAsesmenSeimbang(asesmenBerlabel);
 
   const usableWidth = 277; // A4 Landscape 297mm - margin kiri 10mm - kanan 10mm
   const lebarNo = 8;
@@ -645,18 +649,23 @@ export async function exportNilaiLengkapPdf({
     });
 
     if (isLastChunk) {
+      let extraY = 0;
       if (rekap.isProporsional) {
+        const ph = docPdf.internal.pageSize.getHeight();
         const yNote = (docPdf.lastAutoTable?.finalY || 120) + 5;
-        docPdf.setFont("helvetica", "italic");
-        docPdf.setFontSize(7.2);
-        docPdf.setTextColor(71, 85, 105);
-        docPdf.text(
-          "* Nilai akhir dihitung secara proporsional dari kategori yang sudah memiliki nilai.",
-          10,
-          yNote
-        );
+        if (yNote <= ph - 12) {
+          docPdf.setFont("helvetica", "italic");
+          docPdf.setFontSize(7.2);
+          docPdf.setTextColor(71, 85, 105);
+          docPdf.text(
+            "* Nilai akhir dihitung secara proporsional dari kategori yang sudah memiliki nilai.",
+            10,
+            yNote
+          );
+          extraY = 4;
+        }
       }
-      gambarTandaTanganLandscape(docPdf, profil);
+      gambarTandaTanganLandscape(docPdf, profil, extraY);
     }
   }
 
@@ -895,7 +904,10 @@ export function exportNilaiLengkapExcel({
     }
     if (teksKanan) {
       r[cKananAwal] = teksKanan;
-      merges.push({ s: { r: rIdx, c: cKananAwal }, e: { r: rIdx, c: lastCol } });
+      merges.push({
+        s: { r: rIdx, c: cKananAwal },
+        e: { r: rIdx, c: lastCol },
+      });
     }
     rows.push(r);
   };
