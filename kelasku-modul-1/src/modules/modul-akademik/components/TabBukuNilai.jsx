@@ -11,6 +11,10 @@ import {
   hapusAsesmen,
   hitungRekapNilaiAkhir,
 } from "../services/akademikService";
+import {
+  exportNilaiLengkapPdf,
+  exportNilaiLengkapExcel,
+} from "../services/eksporNilaiService";
 
 const BADGE_KATEGORI = {
   Formatif: "bg-sky-100 text-sky-800 border-sky-200",
@@ -21,8 +25,10 @@ const BADGE_KATEGORI = {
 
 export default function TabBukuNilai({
   uid,
+  profil,
   kelasAktif,
   taAktif,
+  namaTA = "-",
   semester,
   mapelAktif,
   semuaSiswa,
@@ -37,6 +43,7 @@ export default function TabBukuNilai({
   onBukaKelasSiswa,
 }) {
   const [mode, setMode] = useState("input"); // "input" | "rekap"
+  const [mengekspor, setMengekspor] = useState(""); // "" | "pdf" | "excel"
 
   // Pengaturan bobot & KKTP untuk kelas + mapel aktif
   const pengaturanAktif = useMemo(() => {
@@ -149,6 +156,67 @@ export default function TabBukuNilai({
       }),
     [semuaSiswa, asesmenTerfilter, bobotDraft, kktpDraft]
   );
+
+  const bisaEkspor =
+    asesmenTerfilter.length > 0 && hasilRekap.baris.length > 0;
+
+  async function handleEksporPdf() {
+    if (!bisaEkspor) return;
+    setMengekspor("pdf");
+    try {
+      await exportNilaiLengkapPdf({
+        profil,
+        namaTA,
+        namaKelas: kelasAktif.nama,
+        mapel: mapelAktif,
+        semester,
+        bobot: bobotDraft,
+        kktp: Number(kktpDraft) || KKTP_BAWAAN,
+        semuaSiswa,
+        daftarAsesmen: asesmenTerfilter,
+      });
+      onPesan({
+        tipe: "sukses",
+        teks: `PDF Landscape daftar nilai ${mapelAktif} (${kelasAktif.nama}) lengkap dengan TP berhasil diunduh.`,
+      });
+    } catch (err) {
+      onPesan({
+        tipe: "error",
+        teks: `Gagal mengekspor PDF: ${err.message}`,
+      });
+    } finally {
+      setMengekspor("");
+    }
+  }
+
+  function handleEksporExcel() {
+    if (!bisaEkspor) return;
+    setMengekspor("excel");
+    try {
+      exportNilaiLengkapExcel({
+        profil,
+        namaTA,
+        namaKelas: kelasAktif.nama,
+        mapel: mapelAktif,
+        semester,
+        bobot: bobotDraft,
+        kktp: Number(kktpDraft) || KKTP_BAWAAN,
+        semuaSiswa,
+        daftarAsesmen: asesmenTerfilter,
+      });
+      onPesan({
+        tipe: "sukses",
+        teks: `File Excel daftar nilai ${mapelAktif} (${kelasAktif.nama}) lengkap dengan TP berhasil diunduh.`,
+      });
+    } catch (err) {
+      onPesan({
+        tipe: "error",
+        teks: `Gagal mengekspor Excel: ${err.message}`,
+      });
+    } finally {
+      setMengekspor("");
+    }
+  }
 
   async function handleBuatAsesmen(e) {
     e.preventDefault();
@@ -326,6 +394,37 @@ export default function TabBukuNilai({
         >
           Kalkulator Nilai Akhir & KKTP
         </button>
+      </div>
+
+      {/* Panel Ekspor Nilai Lengkap + TP (Tersedia di Mode Input & Rekap) */}
+      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <h4 className="text-xs font-semibold text-slate-800">
+            Ekspor Daftar Nilai Lengkap + TP ({kelasAktif.nama} • {mapelAktif})
+          </h4>
+          <p className="text-[11px] text-slate-500">
+            Semester {semester} • {asesmenTerfilter.length} penilaian tersimpan •
+            Kop sekolah, TP lengkap di bawah judul kolom & tanda tangan.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleEksporPdf}
+            disabled={!bisaEkspor || mengekspor !== ""}
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50"
+          >
+            {mengekspor === "pdf" ? "Menyusun PDF..." : "Ekspor PDF (Landscape)"}
+          </button>
+          <button
+            type="button"
+            onClick={handleEksporExcel}
+            disabled={!bisaEkspor || mengekspor !== ""}
+            className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg disabled:opacity-50"
+          >
+            {mengekspor === "excel" ? "Menyusun Excel..." : "Ekspor Excel (.xlsx)"}
+          </button>
+        </div>
       </div>
 
       {/* ==================== MODE 1: INPUT NILAI ==================== */}
